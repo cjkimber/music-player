@@ -394,6 +394,8 @@ const COLS = [
 ];
 const DEFAULT_W = [38, null, 52, 150, 150, 80, 46, 50, 62, 96, 90, 96];   // null = the Name column takes the leftover space
 let colW = LS.get('colw2', null);
+/* Older saved widths (before the Position column existed) had 11 entries: keep them and slot in the new column. */
+if (Array.isArray(colW) && colW.length === DEFAULT_W.length - 1) colW.splice(8, 0, DEFAULT_W[8]);
 if (!Array.isArray(colW) || colW.length !== DEFAULT_W.length) colW = DEFAULT_W.slice();
 function applyCols() {
   document.documentElement.style.setProperty('--cols', colW.map(w => w == null ? 'minmax(140px,1fr)' : Math.round(w) + 'px').join(' '));
