@@ -151,22 +151,51 @@ input,select{font:inherit}
 
 /* phone layout */
 @media (max-width:820px){
-  :root{--rh:56px}
-  #toolbar{flex-wrap:wrap;gap:6px 8px;padding:8px 10px}
-  #menubtn{display:block}
-  #lcd{order:5;flex:1 1 100%;max-width:none;margin:0;height:52px}
-  .rt{margin-left:auto} #vol{display:none} #search{width:130px}
-  #sidebar{position:absolute;z-index:30;top:0;bottom:0;left:0;transform:translateX(-102%);transition:transform .18s;box-shadow:6px 0 18px rgba(0,0,0,.18);width:250px}
+  :root{--rh:60px}
+  /* top bar: row 1 = menu, search, shuffle, repeat, queue; row 2 = now playing + transport */
+  #toolbar{flex-wrap:wrap;gap:6px 4px;padding:8px 10px 10px;align-items:center}
+  .rt{display:contents}
+  #vol{display:none}
+  #menubtn{display:block;order:1;font-size:22px;padding:6px 10px 6px 4px}
+  #search{order:2;flex:1 1 90px;width:auto;min-width:0;font-size:16px;padding:7px 14px;border-radius:18px}
+  #shufflebtn{order:3} #repeatbtn{order:4} #queuebtn{order:5;font-size:16px}
+  #shufflebtn,#repeatbtn,#queuebtn{padding:8px 9px;font-size:20px}
+  #lcd{order:6;flex:1 1 160px;max-width:none;margin:0;height:50px}
+  #prevbtn,#playbtn,#nextbtn{font-size:0;padding:0;width:38px;height:42px;display:flex;align-items:center;justify-content:center;color:#333}
+  #prevbtn{order:7} #playbtn{order:8;width:42px} #nextbtn{order:9}
+  #prevbtn::before{content:'\25C0\25C0';font-size:15px;letter-spacing:-3px}
+  #nextbtn::before{content:'\25B6\25B6';font-size:15px;letter-spacing:-3px}
+  #playbtn{font-size:26px}
+  #sidebar{position:absolute;z-index:30;top:0;bottom:0;left:0;transform:translateX(-102%);transition:transform .18s;box-shadow:6px 0 18px rgba(0,0,0,.18);width:270px}
   #sidebar.show{transform:none}
+  #sidebar .si{padding-top:10px;padding-bottom:10px;font-size:16px}
+  #content{position:relative}
+  #sidebar.show + #content::after{content:'';position:absolute;inset:0;background:rgba(0,0,0,.35);z-index:20}
+  /* list header bar */
+  #viewbar{padding:8px 12px;gap:8px;flex-wrap:wrap} #viewbar .sp{display:none}
+  #viewtitle{font-size:17px}
+  #viewcount{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 40px}
+  #browsebtn{display:none}
+  .pill{padding:6px 12px;font-size:14px;border-radius:16px;white-space:nowrap}
+  #chartbar{padding:8px 12px}
+  #chartbar select{font-size:16px;padding:6px 8px}
+  #chnote{display:none}
+  /* song rows */
   #thead{display:none}
-  .row{grid-template-columns:minmax(0,1fr) 56px 64px;align-items:center}
-  .row .c.n,.row .c.pos,.row .c.mv,.row .c.artist,.row .c.album,.row .c.genre,.row .c.year,.row .c.last,.row .c.added{display:none}
-  .row .c.title{white-space:normal} .row .c.title .tt,.row .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .row .sub{color:var(--dim);font-size:12px;margin-top:2px} .row.sel.f .sub{color:#dbe7ff}
-  .row .c.rating{display:none}
+  .row{grid-template-columns:minmax(0,1fr) 44px 34px;align-items:center;padding:0 10px 0 14px;border-bottom:1px solid #eef0f3}
+  .row.odd{background:#fff}
+  .row .c.n,.row .c.pos,.row .c.mv,.row .c.artist,.row .c.album,.row .c.genre,.row .c.year,.row .c.last,.row .c.added,.row .c.rating{display:none}
+  .row .c.title{white-space:normal}
+  .row .c.title .tt,.row .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .c.title .tt{font-size:16px;font-weight:500;color:#1b1d21}
+  .row .sub{color:var(--dim);font-size:13px;margin-top:3px}
+  .row .c.time{color:#9aa0a8;font-size:12.5px;text-align:right}
+  .row .c.plays{color:#9aa0a8;font-size:12.5px;text-align:right}
+  .row.playing .c.title .tt{color:var(--accent);font-weight:600}
+  .row.sel.f{background:#3d7fe0} .row.sel.f .c.title .tt{color:#fff} .row.sel.f .sub,.row.sel.f .c.time,.row.sel.f .c.plays{color:#dbe7ff}
+  .row.dead .tt{color:#b3b8bf}
   #queue{width:100%}
   #browser{height:110px}
-  #viewbar{flex-wrap:wrap}
   #stats{padding:14px}
   .bottomsafe{height:env(safe-area-inset-bottom)}
 }
@@ -846,6 +875,7 @@ $('#playallbtn').onclick = () => { if (listNow.length) startPlaylist(listNow, 0)
 $('#shuffleallbtn').onclick = () => { if (listNow.length) startPlaylist(listNow, Math.floor(Math.random() * listNow.length), { shuffle: true }); };
 $('#search').addEventListener('input', e => { searchText = e.target.value.trim(); if (view.id === 'stats') setView('songs'); else refresh(false); });
 $('#menubtn').onclick = () => $('#sidebar').classList.toggle('show');
+$('#content').addEventListener('click', e => { const sb = $('#sidebar'); if (sb.classList.contains('show')) { sb.classList.remove('show'); e.stopPropagation(); e.preventDefault(); } }, true);
 $('#sidebar').addEventListener('click', e => {
   const v = e.target.closest('[data-view]');
   if (v) { setView(v.dataset.view); $('#sidebar').classList.remove('show'); return; }
