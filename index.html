@@ -201,6 +201,8 @@ input,select{font:inherit}
     <aside id="sidebar"></aside>
     <section id="content">
       <div id="viewbar"><span id="viewtitle"></span><span id="viewcount"></span><span class="sp"></span>
+        <button class="pill" id="plrename" style="display:none">Rename</button>
+        <button class="pill" id="pldelete" style="display:none;color:#c0342b">Delete playlist</button>
         <button class="pill" id="browsebtn">Column Browser</button>
         <button class="pill" id="playallbtn">▶ Play</button>
         <button class="pill" id="shuffleallbtn">⇄ Shuffle</button></div>
@@ -563,6 +565,7 @@ function refresh(keepScroll) {
   $('#viewtitle').textContent = info.name;
   $('#browsebtn').style.display = $('#playallbtn').style.display = $('#shuffleallbtn').style.display = stats ? 'none' : '';
   $('#browsebtn').classList.toggle('on', browse.on);
+  $('#plrename').style.display = $('#pldelete').style.display = info.playlist ? '' : 'none';
   renderSidebar();
   if (stats) { $('#viewcount').textContent = ''; renderStats(); return; }
   listNow = computeList();
@@ -853,6 +856,8 @@ $('#sidebar').addEventListener('contextmenu', e => {
   const id = +v.dataset.pl, p = playlists.find(x => x.id === id);
   showMenuItems(e.clientX, e.clientY, [['Rename…', () => renamePlaylist(p)], ['Delete playlist', () => deletePlaylist(p)]]);
 });
+$('#plrename').onclick = () => { const p = viewInfo().playlist; if (p) renamePlaylist(p); };
+$('#pldelete').onclick = () => { const p = viewInfo().playlist; if (p) deletePlaylist(p); };
 $('#chsel').onchange = e => setChart(+e.target.value);
 $('#chprev').onclick = () => setChart(chartIdx - 1);
 $('#chnext').onclick = () => setChart(chartIdx + 1);
