@@ -48,6 +48,13 @@ input,select{font:inherit}
 #sidebar{width:210px;flex:0 0 auto;background:var(--side);border-right:1px solid #c5c9cf;overflow:auto;padding:10px 0;user-select:none}
 .sh{font-size:10.5px;font-weight:700;color:#8b919a;padding:10px 14px 4px;letter-spacing:.04em;display:flex;justify-content:space-between;align-items:center}
 .sh button{border:0;background:none;color:#7b8088;font-size:15px;padding:0 4px}
+.c.mv{display:none;white-space:nowrap}
+#thead [data-sort="mv"]{display:none}
+.charts .c.mv,.charts #thead [data-sort="mv"]{display:block}
+.mv .up{color:#1f9d4d}.mv .dn{color:#d23a32}
+.mv .jump{display:inline-block;font-size:11px;font-weight:700;color:#fff;border-radius:9px;padding:1px 7px;margin-left:2px}
+.mv .jump.up{background:#1f9d4d;color:#fff}.mv .jump.dn{background:#d23a32;color:#fff}
+.mv .new{font-size:10.5px;font-weight:700;color:#1f9d4d;letter-spacing:.03em}
 .sh .cnt{font-weight:400;color:#a0a5ad;margin-left:6px}
 .sh .caret{display:inline-block;width:12px}
 #plhead{cursor:pointer;user-select:none}
@@ -153,7 +160,7 @@ input,select{font:inherit}
   #sidebar.show{transform:none}
   #thead{display:none}
   .row{grid-template-columns:minmax(0,1fr) 56px 64px;align-items:center}
-  .row .c.n,.row .c.pos,.row .c.artist,.row .c.album,.row .c.genre,.row .c.year,.row .c.last,.row .c.added{display:none}
+  .row .c.n,.row .c.pos,.row .c.mv,.row .c.artist,.row .c.album,.row .c.genre,.row .c.year,.row .c.last,.row .c.added{display:none}
   .row .c.title{white-space:normal} .row .c.title .tt,.row .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .row .sub{color:var(--dim);font-size:12px;margin-top:2px} .row.sel.f .sub{color:#dbe7ff}
   .row .c.rating{display:none}
@@ -294,7 +301,7 @@ function buildModel(lib) {
   history_ = lib.history || []; liveSkips = {};
   history_.forEach(h => { if (h[4] === 'skip') liveSkips[h[1]] = (liveSkips[h[1]] || 0) + 1; });
   byId = {}; tracks.forEach(t => { byId[t.id] = t; derive(t); });
-  computeRanks();
+  computeRanks(); computeMoves();
   playlists = (lib.playlists || []).map(p => ({ id: Number(p.id), name: String(p.name), items: p.items.filter(x => byId[x]) }));
 }
 /* Position: most played song is #1. Songs with the same play count share a position (1, 2, 3, 3, 3, 6). Never-played songs have none. */
@@ -338,22 +345,70 @@ const SMART = [
 ];
 /* Charts: songs ranked by play count, cut into groups of about 50. Songs with the same play count always stay together,
    so a group lands on whichever side of a tie is closest to 50. Rebuilt from the live play counts every time. */
+function cutEnds(c) {            // c = play counts, biggest first. Returns where each chart of about 50 ends (never splitting equal counts).
+  const ends = []; let s = 0; const n = c.length;
+  while (s < n) {
+    const tg = s + 50; let e;
+    if (tg >= n) e = n;
+    else if (c[tg - 1] !== c[tg]) e = tg;
+    else {
+      const pl = c[tg - 1]; let lo = tg - 1, hi = tg;
+      while (lo > s && c[lo - 1] === pl) lo--;
+      while (hi < n && c[hi] === pl) hi++;
+      e = lo <= s ? hi : ((tg - lo) < (hi - tg) ? lo : hi);
+    }
+    ends.push(e); s = e;
+  }
+  return ends;
+}
 function chartBands() {
   const p = tracks.filter(t => t.plays > 0).sort((a, b) => b.plays - a.plays || coll.compare(a.sk.title, b.sk.title));
   const bands = []; let s = 0;
-  while (s < p.length) {
-    const tg = s + 50; let e;
-    if (tg >= p.length) e = p.length;
-    else if (p[tg - 1].plays !== p[tg].plays) e = tg;
-    else {
-      const pl = p[tg - 1].plays; let lo = tg - 1, hi = tg;
-      while (lo > s && p[lo - 1].plays === pl) lo--;
-      while (hi < p.length && p[hi].plays === pl) hi++;
-      e = lo <= s ? hi : ((tg - lo) < (hi - tg) ? lo : hi);
-    }
-    bands.push({ from: s + 1, to: e, list: p.slice(s, e) }); s = e;
-  }
+  cutEnds(p.map(t => t.plays)).forEach(e => { bands.push({ from: s + 1, to: e, list: p.slice(s, e) }); s = e; });
   return bands;
+}
+/* Last move of every song. Replays every counted play since the iTunes import, one at a time, and after each one notes which
+   songs changed position. A song keeps its last arrow until it next moves. Songs that cross into a different chart get a badge. */
+function snapshotRanks(cnt) {
+  const n = cnt.length, sorted = Int32Array.from(cnt).sort().reverse();
+  let k = 0; while (k < n && sorted[k] > 0) k++;
+  const arr = Array.from(sorted.subarray(0, k)), first = new Map();
+  arr.forEach((v, i) => { if (!first.has(v)) first.set(v, i); });
+  const ends = cutEnds(arr), pos = new Int32Array(n), band = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) if (cnt[i] > 0) {
+    const f = first.get(cnt[i]); pos[i] = f + 1;
+    let b = 0; while (ends[b] <= f) b++; band[i] = b;
+  }
+  return { pos, band, ends };
+}
+function computeMoves() {
+  const n = tracks.length, ix = {}, cnt = new Int32Array(n), mv = new Array(n).fill(null);
+  tracks.forEach((t, i) => { ix[t.id] = i; cnt[i] = t.xmlPlays || 0; });
+  let prev = snapshotRanks(cnt);
+  for (const h of history_) {
+    if (h[3] !== 1 || ix[h[1]] == null) continue;
+    cnt[ix[h[1]]]++;
+    const cur = snapshotRanks(cnt);
+    for (let i = 0; i < n; i++) {
+      if (cur.pos[i] === prev.pos[i]) continue;
+      const b = cur.band[i];
+      mv[i] = {
+        dir: prev.pos[i] === 0 || cur.pos[i] < prev.pos[i] ? 'up' : 'down', from: prev.pos[i], to: cur.pos[i], fresh: prev.pos[i] === 0,
+        jump: prev.band[i] >= 0 && b !== prev.band[i] ? (b < prev.band[i] ? 'up' : 'down') : '',
+        label: `${b ? cur.ends[b - 1] + 1 : 1}–${cur.ends[b]}`,
+      };
+    }
+    prev = cur;
+  }
+  tracks.forEach((t, i) => { t.mv = mv[i]; });
+}
+function mvScore(t) { const m = t.mv; return !m ? 0 : (m.dir === 'up' ? 1 : -1) * (m.jump ? 2 : 1); }
+function mvHTML(t) {
+  const m = t.mv; if (!m) return '';
+  const tip = m.fresh ? 'Entered the charts' : `${m.dir === 'up' ? 'Up' : 'Down'} from #${m.from} to #${m.to}`;
+  if (m.jump) return `<span title="${tip}. ${m.jump === 'up' ? 'Jumped up into' : 'Dropped down into'} the ${m.label} chart"><span class="jump ${m.jump === 'up' ? 'up' : 'dn'}">${m.jump === 'up' ? '⬆' : '⬇'} ${m.label}</span></span>`;
+  if (m.fresh) return `<span class="new" title="${tip}">NEW</span>`;
+  return `<span class="${m.dir === 'up' ? 'up' : 'dn'}" title="${tip}">${m.dir === 'up' ? '▲' : '▼'}</span>`;
 }
 let chartIdx = LS.get('chartidx', 0);
 function renderChartBar() {
@@ -390,6 +445,7 @@ function cmpFor(k, dir) {
     time: (a, b) => a.seconds - b.seconds,
     plays: (a, b) => a.plays - b.plays,
     pos: (a, b) => (a.pos || 1e9) - (b.pos || 1e9),
+    mv: (a, b) => mvScore(a) - mvScore(b),
     last: (a, b) => a.last.localeCompare(b.last),
     rating: (a, b) => a.rating - b.rating,
     added: (a, b) => a.added.localeCompare(b.added),
@@ -429,15 +485,18 @@ function renderSidebar() {
 /* ============ rendering: table ============ */
 const COLS = [
   ['n', '#', ''], ['title', 'Name', ''], ['time', 'Time', 'r'], ['artist', 'Artist', ''], ['album', 'Album', ''], ['genre', 'Genre', ''],
-  ['year', 'Year', 'r'], ['plays', 'Plays', 'r'], ['pos', 'Position', 'r'], ['last', 'Last Played', ''], ['rating', 'Rating', ''], ['added', 'Date Added', ''],
+  ['year', 'Year', 'r'], ['plays', 'Plays', 'r'], ['pos', 'Position', 'r'], ['mv', 'Move', ''], ['last', 'Last Played', ''], ['rating', 'Rating', ''], ['added', 'Date Added', ''],
 ];
-const DEFAULT_W = [38, null, 52, 150, 150, 80, 46, 50, 62, 96, 90, 96];   // null = the Name column takes the leftover space
+const DEFAULT_W = [38, null, 52, 150, 150, 80, 46, 50, 62, 84, 96, 90, 96];   // null = the Name column takes the leftover space
 let colW = LS.get('colw2', null);
 /* Older saved widths (before the Position column existed) had 11 entries: keep them and slot in the new column. */
-if (Array.isArray(colW) && colW.length === DEFAULT_W.length - 1) colW.splice(8, 0, DEFAULT_W[8]);
+if (Array.isArray(colW) && colW.length === 11) colW.splice(8, 0, 62);
+if (Array.isArray(colW) && colW.length === 12) colW.splice(9, 0, DEFAULT_W[9]);
 if (!Array.isArray(colW) || colW.length !== DEFAULT_W.length) colW = DEFAULT_W.slice();
 function applyCols() {
-  document.documentElement.style.setProperty('--cols', colW.map(w => w == null ? 'minmax(140px,1fr)' : Math.round(w) + 'px').join(' '));
+  const mvIdx = COLS.findIndex(c => c[0] === 'mv'), showMv = view.id === 'charts';
+  document.documentElement.classList.toggle('charts', showMv);
+  document.documentElement.style.setProperty('--cols', colW.filter((w, i) => showMv || i !== mvIdx).map(w => w == null ? 'minmax(140px,1fr)' : Math.round(w) + 'px').join(' '));
 }
 applyCols();
 (function () {
@@ -481,7 +540,7 @@ function rowHTML(t, i, rh) {
     `<div class="c title" title="${dead ? (t.drm ? 'Copy-protected: re-download a DRM-free copy' : 'No file uploaded yet') : ''}"><span class="tt">${esc(t.title)}</span><span class="sub">${esc(t.artist)}${t.album ? ' — ' + esc(t.album) : ''}</span></div>` +
     `<div class="c r time">${fmtTime(t.seconds)}</div>` +
     `<div class="c artist">${esc(t.artist)}</div><div class="c album">${esc(t.album)}</div><div class="c genre">${esc(t.genre)}</div>` +
-    `<div class="c r year">${esc(t.year)}</div><div class="c r plays">${t.plays || ''}</div><div class="c r pos">${t.pos ? '#' + t.pos : ''}</div><div class="c last">${fmtDate(t.last)}</div>` +
+    `<div class="c r year">${esc(t.year)}</div><div class="c r plays">${t.plays || ''}</div><div class="c r pos">${t.pos ? '#' + t.pos : ''}</div><div class="c mv">${mvHTML(t)}</div><div class="c last">${fmtDate(t.last)}</div>` +
     `<div class="c rating">${starsHTML(t.rating)}</div><div class="c added">${fmtDate(t.added)}</div></div>`;
 }
 function renderRows() {
@@ -556,7 +615,7 @@ function logEvent(t, seconds, wasCounted, event) {
   history_.push([ts, t.id, Math.round(seconds), wasCounted ? 1 : 0, event]);
   if (wasCounted) { t.livePlays++; t.liveLast = ts; }
   else if (event === 'skip') liveSkips[t.id] = (liveSkips[t.id] || 0) + 1;
-  derive(t); computeRanks();
+  derive(t); computeRanks(); if (wasCounted) computeMoves();
   send({ action: 'play', pid: t.id, seconds: Math.round(seconds), counted: wasCounted, event, device: DEVICE, ts });
   cacheModel(); renderRows(); renderSidebar();
 }
@@ -797,7 +856,7 @@ $('#sidebar').addEventListener('contextmenu', e => {
 $('#chsel').onchange = e => setChart(+e.target.value);
 $('#chprev').onclick = () => setChart(chartIdx - 1);
 $('#chnext').onclick = () => setChart(chartIdx + 1);
-function setView(id) { view = { id }; sortState = null; selection = new Set(); anchor = -1; browse.genre = browse.artist = browse.album = null; refresh(false); }
+function setView(id) { view = { id }; applyCols(); sortState = null; selection = new Set(); anchor = -1; browse.genre = browse.artist = browse.album = null; refresh(false); }
 
 /* drag songs onto a playlist in the sidebar */
 $('#scroller').addEventListener('dragstart', e => {
