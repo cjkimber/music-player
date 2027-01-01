@@ -48,6 +48,15 @@ input,select{font:inherit}
 #sidebar{width:210px;flex:0 0 auto;background:var(--side);border-right:1px solid #c5c9cf;overflow:auto;padding:10px 0;user-select:none}
 .sh{font-size:10.5px;font-weight:700;color:#8b919a;padding:10px 14px 4px;letter-spacing:.04em;display:flex;justify-content:space-between;align-items:center}
 .sh button{border:0;background:none;color:#7b8088;font-size:15px;padding:0 4px}
+.sh .cnt{font-weight:400;color:#a0a5ad;margin-left:6px}
+.sh .caret{display:inline-block;width:12px}
+#plhead{cursor:pointer;user-select:none}
+#plhead:hover{color:#5a6068}
+#plhead .lbl{flex:1}
+#chartbar{display:none;align-items:center;gap:8px;padding:7px 14px;border-bottom:1px solid var(--line);background:#fafafa}
+#chartbar.show{display:flex}
+#chartbar select{font:inherit;padding:3px 8px;border:1px solid #c5c9d0;border-radius:6px;background:#fff;min-width:110px}
+#chnote{color:#8b919a;font-size:12px}
 .si{padding:4px 14px 4px 18px;cursor:default;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:0}
 .si:hover{background:rgba(0,0,0,.05)}
 .si.on{background:#c9d2de;font-weight:600}
@@ -188,6 +197,7 @@ input,select{font:inherit}
         <button class="pill" id="browsebtn">Column Browser</button>
         <button class="pill" id="playallbtn">▶ Play</button>
         <button class="pill" id="shuffleallbtn">⇄ Shuffle</button></div>
+      <div id="chartbar"><span style="font-weight:600">Chart</span><button class="pill" id="chprev" title="Previous chart">◀</button><select id="chsel"></select><button class="pill" id="chnext" title="Next chart">▶</button><span id="chnote"></span></div>
       <div id="browser"></div>
       <div id="thead"></div>
       <div id="scroller" tabindex="0"><div id="spacer"></div></div>
@@ -326,6 +336,34 @@ const SMART = [
   { id: 's:rated4', name: 'Rated 4 Stars or More', list: () => tracks.filter(t => t.rating >= 4).sort((a, b) => b.rating - a.rating) },
   { id: 's:dead', name: "Can't Play Yet", list: () => tracks.filter(t => t.drm || !t.key) },
 ];
+/* Charts: songs ranked by play count, cut into groups of about 50. Songs with the same play count always stay together,
+   so a group lands on whichever side of a tie is closest to 50. Rebuilt from the live play counts every time. */
+function chartBands() {
+  const p = tracks.filter(t => t.plays > 0).sort((a, b) => b.plays - a.plays || coll.compare(a.sk.title, b.sk.title));
+  const bands = []; let s = 0;
+  while (s < p.length) {
+    const tg = s + 50; let e;
+    if (tg >= p.length) e = p.length;
+    else if (p[tg - 1].plays !== p[tg].plays) e = tg;
+    else {
+      const pl = p[tg - 1].plays; let lo = tg - 1, hi = tg;
+      while (lo > s && p[lo - 1].plays === pl) lo--;
+      while (hi < p.length && p[hi].plays === pl) hi++;
+      e = lo <= s ? hi : ((tg - lo) < (hi - tg) ? lo : hi);
+    }
+    bands.push({ from: s + 1, to: e, list: p.slice(s, e) }); s = e;
+  }
+  return bands;
+}
+let chartIdx = LS.get('chartidx', 0);
+function renderChartBar() {
+  const bands = chartBands(); if (chartIdx >= bands.length) chartIdx = Math.max(0, bands.length - 1);
+  $('#chsel').innerHTML = bands.map((b, i) => `<option value="${i}"${i === chartIdx ? ' selected' : ''}>${b.from} – ${b.to}</option>`).join('');
+  const b = bands[chartIdx];
+  $('#chnote').textContent = b ? `${b.list.length} songs · ${b.list[0].plays} to ${b.list[b.list.length - 1].plays} plays` : 'No plays yet';
+  $('#chprev').disabled = chartIdx <= 0; $('#chnext').disabled = chartIdx >= bands.length - 1;
+}
+function setChart(i) { chartIdx = i; LS.set('chartidx', i); sortState = null; selection = new Set(); anchor = -1; refresh(false); }
 let view = { id: 'songs' }, sortState = null, selection = new Set(), anchor = -1, listNow = [];
 const browse = { on: false, genre: null, artist: null, album: null };
 let searchText = '';
@@ -333,6 +371,7 @@ let searchText = '';
 function viewInfo() {
   if (view.id === 'songs') return { name: 'Songs', base: () => tracks };
   if (view.id === 'stats') return { name: 'Stats' };
+  if (view.id === 'charts') return { name: 'Charts', base: () => { const b = chartBands(); return (b[Math.min(chartIdx, b.length - 1)] || { list: [] }).list; }, fixed: true };
   const s = SMART.find(x => x.id === view.id);
   if (s) return { name: s.name, base: s.list, fixed: s.fixed };
   const p = playlists.find(x => 'p:' + x.id === view.id);
@@ -375,13 +414,13 @@ function computeList() {
 }
 
 /* ============ rendering: sidebar ============ */
+let plOpen = LS.get('plopen', false);
 function renderSidebar() {
   const si = (id, name, extra) => `<div class="si${view.id === id ? ' on' : ''}" data-view="${esc(id)}" ${extra || ''}>${esc(name)}</div>`;
   $('#sidebar').innerHTML =
-    '<div class="sh">LIBRARY</div>' + si('songs', '♫  Songs') + si('stats', '▥  Stats') +
-    '<div class="sh">SMART VIEWS</div>' + SMART.map(s => si(s.id, s.name)).join('') +
-    '<div class="sh">PLAYLISTS <button id="newpl" title="New playlist">＋</button></div>' +
-    [...playlists].sort((a, b) => coll.compare(a.name, b.name)).map(p => si('p:' + p.id, p.name, `data-pl="${p.id}"`)).join('') +
+    '<div class="sh">LIBRARY</div>' + si('songs', '♫  Songs') + si('charts', '▲  Charts') + si('stats', '▥  Stats') +
+    `<div class="sh" id="plhead" title="Click to show or hide your playlists"><span class="lbl"><span class="caret">${plOpen ? '▾' : '▸'}</span>PLAYLISTS<span class="cnt">${playlists.length}</span></span><button id="newpl" title="New playlist">＋</button></div>` +
+    (plOpen ? [...playlists].sort((a, b) => coll.compare(a.name, b.name)).map(p => si('p:' + p.id, p.name, `data-pl="${p.id}"`)).join('') : '') +
     `<div class="si" id="openSettings" style="margin-top:10px;color:#666">⚙  Settings</div>` +
     `<div id="syncnote">${lastSync ? 'Synced ' + esc(new Date(lastSync).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : 'Not synced yet'}` +
     `${outbox.length ? ' · ' + outbox.length + ' waiting to send' : ''}</div>`;
@@ -460,6 +499,7 @@ function refresh(keepScroll) {
   $('#stats').classList.toggle('show', stats);
   $('#scroller').style.display = stats ? 'none' : '';
   $('#thead').style.display = stats ? 'none' : '';
+  $('#chartbar').classList.toggle('show', view.id === 'charts'); if (view.id === 'charts') renderChartBar();
   $('#browser').classList.toggle('show', browse.on && !stats);
   $('#viewtitle').textContent = info.name;
   $('#browsebtn').style.display = $('#playallbtn').style.display = $('#shuffleallbtn').style.display = stats ? 'none' : '';
@@ -746,6 +786,7 @@ $('#sidebar').addEventListener('click', e => {
   const v = e.target.closest('[data-view]');
   if (v) { setView(v.dataset.view); $('#sidebar').classList.remove('show'); return; }
   if (e.target.id === 'newpl') { newPlaylist(); return; }
+  if (e.target.closest('#plhead')) { plOpen = !plOpen; LS.set('plopen', plOpen); renderSidebar(); return; }
   if (e.target.id === 'openSettings') { openSettings(); }
 });
 $('#sidebar').addEventListener('contextmenu', e => {
@@ -753,6 +794,9 @@ $('#sidebar').addEventListener('contextmenu', e => {
   const id = +v.dataset.pl, p = playlists.find(x => x.id === id);
   showMenuItems(e.clientX, e.clientY, [['Rename…', () => renamePlaylist(p)], ['Delete playlist', () => deletePlaylist(p)]]);
 });
+$('#chsel').onchange = e => setChart(+e.target.value);
+$('#chprev').onclick = () => setChart(chartIdx - 1);
+$('#chnext').onclick = () => setChart(chartIdx + 1);
 function setView(id) { view = { id }; sortState = null; selection = new Set(); anchor = -1; browse.genre = browse.artist = browse.album = null; refresh(false); }
 
 /* drag songs onto a playlist in the sidebar */
