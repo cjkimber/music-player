@@ -380,7 +380,7 @@ const SMART = [
   { id: 's:plays50', name: 'Played More Than 50 Times', list: () => tracks.filter(t => t.plays > 50).sort((a, b) => b.plays - a.plays), fixed: true },
   { id: 's:never', name: 'Never Played', list: () => tracks.filter(t => t.plays === 0) },
   { id: 's:rated4', name: 'Rated 4 Stars or More', list: () => tracks.filter(t => t.rating >= 4).sort((a, b) => b.rating - a.rating) },
-  { id: 's:dead', name: "Can't Play Yet", list: () => tracks.filter(t => t.drm || !t.key) },
+  { id: 's:dead', name: "Can't Play Yet", list: () => tracks.filter(t => t.drm || !t.key || missingIds.has(t.id)) },
 ];
 /* Charts: songs ranked by play count, cut into groups of about 50. Songs with the same play count always stay together,
    so a group lands on whichever side of a tie is closest to 50. Rebuilt from the live play counts every time. */
@@ -600,11 +600,11 @@ function starsHTML(r) {
   return `<span class="stars">${s}</span>`;
 }
 function rowHTML(t, i, rh) {
-  const sel = selection.has(t.id), playing = current && current.id === t.id, dead = t.drm || !t.key;
+  const sel = selection.has(t.id), playing = current && current.id === t.id, dead = t.drm || !t.key || missingIds.has(t.id);
   const num = playing ? (audio.paused ? '❚❚' : '▶') : (i + 1);
   return `<div class="row${i % 2 ? ' odd' : ''}${sel ? ' sel f' : ''}${playing ? ' playing' : ''}${dead ? ' dead' : ''}" data-i="${i}" draggable="true" style="top:${i * rh}px">` +
     `<div class="c n">${num}</div>` +
-    `<div class="c title" title="${dead ? (t.drm ? 'Copy-protected: re-download a DRM-free copy' : 'No file uploaded yet') : ''}"><span class="tt">${esc(t.title)}</span><span class="sub">${esc(t.artist)}${t.album ? ' — ' + esc(t.album) : ''}</span></div>` +
+    `<div class="c title" title="${dead ? (t.drm ? 'Copy-protected: re-download a DRM-free copy' : 'Not uploaded yet') : ''}"><span class="tt">${esc(t.title)}</span><span class="sub">${esc(t.artist)}${t.album ? ' — ' + esc(t.album) : ''}</span></div>` +
     `<div class="c r time">${fmtTime(t.seconds)}</div>` +
     `<div class="c artist">${esc(t.artist)}</div><div class="c album">${esc(t.album)}</div><div class="c genre">${esc(t.genre)}</div>` +
     `<div class="c r year">${esc(t.year)}</div><div class="c r plays">${t.plays || ''}</div><div class="c r pos">${t.pos ? '#' + t.pos : ''}</div><div class="c mv">${mvHTML(t)}</div><div class="c last">${fmtDate(t.last)}</div>` +
@@ -669,7 +669,8 @@ let listened = 0, lastT = null, counted = false, errStreak = 0, wantPlay = false
 function audioURL(t) {
   return cfg.audio + '/audio/' + t.key.split('/').map(encodeURIComponent).join('/') + '?t=' + encodeURIComponent(cfg.token);
 }
-const playable = t => t && t.key && !t.drm;
+let missingIds = new Set(LS.get('missing', []));   // songs the last upload check could not find in the bucket
+const playable = t => t && t.key && !t.drm && !missingIds.has(t.id);
 
 function finishCurrent(userSkipped) {
   if (!current) return;
@@ -1168,7 +1169,7 @@ function openSettings() {
     `<label>Google Sheet address (the Apps Script web app URL)</label><input id="cfgapi" value="${esc(cfg.api)}" placeholder="https://script.google.com/macros/s/…/exec">` +
     `<label>Music server address (your Cloudflare Worker)</label><input id="cfgaudio" value="${esc(cfg.audio)}" placeholder="https://music.yourname.workers.dev">` +
     `<label>Secret key</label><input id="cfgtoken" type="password" value="${esc(cfg.token)}" autocomplete="off">` +
-    (configured() ? `<p style="margin-top:14px">To set up your iPhone: send yourself this link and open it there. It fills these boxes in for you. Keep it private, as it contains your key.</p><button class="pill" id="copylink">Copy setup link</button> <button class="pill" id="syncnow">Refresh library now</button>` : '') +
+    (configured() ? `<p style="margin-top:14px">To set up your iPhone: send yourself this link and open it there. It fills these boxes in for you. Keep it private, as it contains your key.</p><button class="pill" id="copylink">Copy setup link</button> <button class="pill" id="syncnow">Refresh library now</button> <button class="pill" id="chkup">Check uploads</button>` : '') +
     '<div class="btns"><button id="cfgcancel">Close</button><button class="go" id="cfgsave">Save</button></div>');
   $('#cfgcancel', bg).onclick = () => bg.remove();
   const ul = $('#uselink', bg); if (ul) ul.onclick = async () => {
@@ -1184,6 +1185,21 @@ function openSettings() {
     LS.set('cfg', cfg); bg.remove(); await boot(true);
   };
   const cl = $('#copylink', bg); if (cl) cl.onclick = () => { (navigator.clipboard ? navigator.clipboard.writeText(link()) : Promise.reject()).then(() => toast('Link copied'), () => prompt('Copy this link:', link())); };
+  const cu = $('#chkup', bg); if (cu) cu.onclick = async () => {
+    cu.textContent = 'Checking…'; cu.disabled = true;
+    try {
+      const r = await fetch(cfg.audio + '/list?t=' + encodeURIComponent(cfg.token)); if (!r.ok) throw new Error(r.status);
+      const keys = await r.json(), have = new Set(); keys.forEach(k => { have.add(k); have.add(k.normalize('NFC')); have.add(k.normalize('NFD')); });
+      const miss = tracks.filter(t => t.key && !t.drm && !have.has(t.key) && !have.has(t.key.normalize('NFC')) && !have.has(t.key.normalize('NFD')));
+      missingIds = new Set(miss.map(t => t.id)); LS.set('missing', [...missingIds]);
+      const byF = new Map(); miss.forEach(t => { const f = t.key.split('/')[0]; byF.set(f, (byF.get(f) || 0) + 1); });
+      const top = [...byF.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40);
+      bg.remove(); refresh(true);
+      modal(`<h3>Upload check</h3><p>${keys.length.toLocaleString()} files are in the bucket. ${miss.length ? `<b>${miss.length} songs are not there yet</b>. They are greyed out and listed under “Can't Play Yet”.` : '<b>Every song that can play has its file.</b>'}</p>` +
+        (miss.length ? `<p>Folders with the most missing (folder · songs):</p><div style="max-height:260px;overflow:auto;font-size:13px">${top.map(([f, n]) => esc(f) + ' · ' + n).join('<br>')}</div>` : '') +
+        '<div class="btns"><button class="go" onclick="this.closest(\'.modalbg\').remove()">OK</button></div>');
+    } catch (e) { cu.textContent = 'Check uploads'; cu.disabled = false; toast('Could not check. The music server needs updating first.', 4000); }
+  };
   const sn = $('#syncnow', bg); if (sn) sn.onclick = async () => { bg.remove(); await boot(true); };
 }
 
