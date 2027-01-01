@@ -406,12 +406,13 @@ function snapshotRanks(cnt) {
   let k = 0; while (k < n && sorted[k] > 0) k++;
   const arr = Array.from(sorted.subarray(0, k)), first = new Map();
   arr.forEach((v, i) => { if (!first.has(v)) first.set(v, i); });
-  const ends = cutEnds(arr), pos = new Int32Array(n), band = new Int32Array(n).fill(-1);
+  const size = new Map(); arr.forEach(v => size.set(v, (size.get(v) || 0) + 1));
+  const ends = cutEnds(arr), pos = new Int32Array(n), bot = new Int32Array(n), band = new Int32Array(n).fill(-1);
   for (let i = 0; i < n; i++) if (cnt[i] > 0) {
-    const f = first.get(cnt[i]); pos[i] = f + 1;
+    const f = first.get(cnt[i]); pos[i] = f + 1; bot[i] = f + size.get(cnt[i]);   // top and bottom place of its group of equal play counts
     let b = 0; while (ends[b] <= f) b++; band[i] = b;
   }
-  return { pos, band, ends };
+  return { pos, bot, band, ends };
 }
 function computeMoves() {
   const n = tracks.length, ix = {}, cnt = new Int32Array(n), mv = new Array(n).fill(null);
@@ -1064,7 +1065,10 @@ function computeClimbers(per) {
   for (let i = 0; i < n; i++) {
     if (!inPer[i]) continue;
     if (A.pos[i] === 0) { fresh++; continue; }
-    if (B.pos[i] < A.pos[i]) rows.push({ t: tracks[i], gain: A.pos[i] - B.pos[i], from: A.pos[i], to: B.pos[i], n: inPer[i] });
+    // Cautious count: before the plays it is the best place of its group (top), after them the worst place of its new group (bottom),
+    // so a song is never credited with more places than it certainly gained.
+    const gain = A.pos[i] - B.bot[i];
+    if (gain > 0) rows.push({ t: tracks[i], gain, from: A.pos[i], to: B.bot[i], n: inPer[i] });
   }
   rows.sort((a, b) => b.gain - a.gain || b.n - a.n || coll.compare(a.t.sk.title, b.t.sk.title));
   return { rows: rows.slice(0, 15), fresh, played: inPer.reduce((a, v) => a + (v ? 1 : 0), 0) };
@@ -1079,7 +1083,7 @@ function climbersHTML() {
       `<span class="p" style="color:#1f9d4d;font-weight:700;white-space:nowrap">▲ ${x.gain.toLocaleString()}</span><span class="p" style="color:#8b919a;white-space:nowrap;min-width:110px;text-align:right">#${x.from.toLocaleString()} → #${x.to.toLocaleString()}</span></div>`).join('')
     : `<div class="note">${r.played ? 'No song has climbed yet in this period.' : 'No plays in this period yet.'}</div>`;
   return `<div class="lst" style="margin-top:18px"><h3>Biggest climbers</h3><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px">${btns}</div>${body}` +
-    `<div class="note" style="margin-top:6px">Places gained in your overall play-count ranking during ${per.year ? per.label.toLowerCase() : per.label}.${r.fresh ? ` ${r.fresh} song${r.fresh === 1 ? '' : 's'} played for the first time are not counted.` : ''}</div></div>`;
+    `<div class="note" style="margin-top:6px">Places gained in your overall play-count ranking during ${per.year ? per.label.toLowerCase() : per.label}, counted cautiously: songs with equal play counts share a place, so each song is taken as first in its old group and last in its new one.${r.fresh ? ` ${r.fresh} song${r.fresh === 1 ? '' : 's'} played for the first time are not counted.` : ''}</div></div>`;
 }
 function renderStats() {
   const el = $('#stats'), start = periodStart(statsPeriod), end = statsPeriod === 'last-year' ? new Date(new Date().getFullYear(), 0, 1).toISOString() : '9';
