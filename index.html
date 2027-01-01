@@ -830,7 +830,7 @@ $('#scroller').addEventListener('touchstart', e => {   // long-press on a phone 
 $('#thead').addEventListener('click', e => {
   if (e.target.classList.contains('rz')) return;
   const k = e.target.closest('[data-sort]')?.dataset.sort; if (!k || k === 'n') return;
-  if (sortState && sortState.k === k) { sortState = sortState.dir > 0 ? { k, dir: -1 } : null; } else sortState = { k, dir: (k === 'plays' || k === 'last' || k === 'added' || k === 'rating') ? -1 : 1 };
+  if (sortState && sortState.k === k) { sortState = { k, dir: -sortState.dir }; } else sortState = { k, dir: (k === 'plays' || k === 'last' || k === 'added' || k === 'rating') ? -1 : 1 };
   refresh(false);
 });
 $('#browser').addEventListener('click', e => {
