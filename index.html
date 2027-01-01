@@ -240,6 +240,7 @@ async function apiPost(body) {
   const r = await fetch(cfg.api, { method: 'POST', body: JSON.stringify(Object.assign({ t: cfg.token }, body)) });
   return r.json();
 }
+/* A play counts once you have listened to the whole song, give or take the last 5 seconds. */
 /* Anything that has to reach the Sheet goes through a small outbox, so a dropped signal never loses a play. */
 let outbox = LS.get('outbox', []), flushing = false;
 function send(body) { outbox.push({ id: Date.now() + Math.random(), body }); LS.set('outbox', outbox); flush(); }
@@ -556,7 +557,7 @@ audio.addEventListener('timeupdate', () => {
   const t = audio.currentTime, d = audio.duration || (current && current.seconds) || 0;
   if (lastT != null && !audio.paused) { const dt = t - lastT; if (dt > 0 && dt < 1.5) listened += dt; }   // only real listening counts, not seeking
   lastT = t;
-  if (!counted && current && d > 0 && listened >= Math.min(0.8 * d, 240)) { counted = true; logEvent(current, listened, true, 'play'); }
+  if (!counted && current && d > 0 && listened >= Math.max(d - 5, d / 2)) { counted = true; logEvent(current, listened, true, 'play'); }
   if (!seeking) { $('#seek').value = d ? Math.round(t / d * 1000) : 0; $('#tcur').textContent = fmtTime(t); $('#trem').textContent = '-' + fmtTime(d - t); }
   if ('mediaSession' in navigator && d && navigator.mediaSession.setPositionState) { try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(t, d), playbackRate: 1 }); } catch (e) {} }
 });
@@ -644,12 +645,13 @@ function renderQueue() {
   const rest = []; if (ctxIds.length && !shuffleOn) for (let i = ctxPos + 1; i < Math.min(ctxIds.length, ctxPos + 31); i++) rest.push(byId[ctxIds[i]]);
   if (shuffleOn) for (let i = shufflePos + 1; i < Math.min(shuffleOrder.length, shufflePos + 31); i++) rest.push(byId[ctxIds[shuffleOrder[i]]]);
   const item = t => t ? `<div class="qi">${esc(t.title)}<small>${esc(t.artist)}</small></div>` : '';
-  $('#queue').innerHTML = `<h4>Now Playing</h4>${current ? item(current) : '<div class="qi"><small>Nothing yet</small></div>'}` +
+  $('#queue').innerHTML = `<h4>Now Playing <button class="pill" id="closeq" style="float:right">✕ Close</button></h4>${current ? item(current) : '<div class="qi"><small>Nothing yet</small></div>'}` +
     (manualQueue.length ? `<h4>Up Next (queued by you) <button class="pill" id="clearq" style="float:right">Clear</button></h4>` + manualQueue.map(id => item(byId[id])).join('') : '') +
     `<h4>${shuffleOn ? 'Coming up (shuffled)' : 'Playing next from the list'}</h4>` + (rest.length ? rest.map(item).join('') : '<div class="qi"><small>The end of the list</small></div>');
 }
 $('#queuebtn').onclick = () => { renderQueue(); $('#queue').classList.toggle('show'); };
-$('#queue').addEventListener('click', e => { if (e.target.id === 'clearq') { manualQueue = []; renderQueue(); } });
+document.addEventListener('mousedown', e => { if (!e.target.closest('#queue') && !e.target.closest('#queuebtn')) $('#queue').classList.remove('show'); });
+$('#queue').addEventListener('click', e => { if (e.target.id === 'closeq') $('#queue').classList.remove('show'); if (e.target.id === 'clearq') { manualQueue = []; renderQueue(); } });
 
 /* ============ selection, menus, keyboard ============ */
 function selectedTracks() { return listNow.filter(t => selection.has(t.id)); }
