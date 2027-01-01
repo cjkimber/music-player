@@ -463,7 +463,16 @@ let view = { id: 'songs' }, sortState = null, selection = new Set(), anchor = -1
 const browse = { on: false, genre: null, artist: null, album: null };
 let searchText = '';
 
+/* Old plays: automatic lists by the year a song was last played. Only years before this one; a song leaves its list the moment it is played. */
+const lastYear = t => t.last ? +String(t.last).slice(0, 4) : 0;
+function oldPlayYears() {
+  const cy = new Date().getFullYear(), m = new Map();
+  for (const t of tracks) { const y = lastYear(t); if (y && y < cy) m.set(y, (m.get(y) || 0) + 1); }
+  return [...m.entries()].sort((a, b) => a[0] - b[0]);
+}
 function viewInfo() {
+  if (view.id.startsWith('old:')) { const y = +view.id.slice(4);
+    return { name: 'Last played in ' + y, base: () => tracks.filter(t => lastYear(t) === y).sort((a, b) => String(a.last).localeCompare(String(b.last))), fixed: true }; }
   if (view.id === 'songs') return { name: 'Songs', base: () => tracks };
   if (view.id === 'stats') return { name: 'Stats' };
   if (view.id === 'charts') return { name: 'Charts', base: () => { const b = chartBands(); return (b[Math.min(chartIdx, b.length - 1)] || { list: [] }).list; }, fixed: true };
@@ -511,11 +520,14 @@ function computeList() {
 
 /* ============ rendering: sidebar ============ */
 let plOpen = LS.get('plopen', false);
+let oldOpen = LS.get('oldopen', true);
 let plSel = null;   // null = normal; a Set of playlist ids while choosing playlists to delete
 function renderSidebar() {
   const si = (id, name, extra) => `<div class="si${view.id === id ? ' on' : ''}" data-view="${esc(id)}" ${extra || ''}>${esc(name)}</div>`;
   $('#sidebar').innerHTML =
     '<div class="sh">LIBRARY</div>' + si('songs', '♫  Songs') + si('charts', '▲  Charts') + si('stats', '▥  Stats') +
+    (() => { const oy = oldPlayYears(); return oy.length ? `<div class="sh" id="oldhead" title="Songs grouped by the year you last played them"><span class="lbl"><span class="caret">${oldOpen ? '▾' : '▸'}</span>OLD PLAYS<span class="cnt">${oy.reduce((n, x) => n + x[1], 0)}</span></span></div>` +
+      (oldOpen ? oy.map(([y, n]) => si('old:' + y, y + '   ·   ' + n)).join('') : '') : ''; })() +
     `<div class="sh" id="plhead" title="Click to show or hide your playlists"><span class="lbl"><span class="caret">${plOpen ? '▾' : '▸'}</span>PLAYLISTS<span class="cnt">${playlists.length}</span></span>${playlists.length ? '<button id="selpl" title="Choose several playlists to delete">☑</button>' : ''}<button id="newpl" title="New playlist">＋</button></div>` +
     (plOpen && plSel ? `<div class="plselbar"><button id="pldelsel"${plSel.size ? '' : ' disabled'}>Delete ${plSel.size ? plSel.size + ' selected' : '(choose playlists)'}</button><button id="plselcancel">Cancel</button></div>` : '') +
     (plOpen ? [...playlists].sort((a, b) => coll.compare(a.name, b.name)).map(p => plSel
@@ -890,6 +902,7 @@ $('#search').addEventListener('input', e => { searchText = e.target.value.trim()
 $('#menubtn').onclick = () => $('#sidebar').classList.toggle('show');
 $('#content').addEventListener('click', e => { const sb = $('#sidebar'); if (sb.classList.contains('show')) { sb.classList.remove('show'); e.stopPropagation(); e.preventDefault(); } }, true);
 $('#sidebar').addEventListener('click', e => {
+  if (e.target.closest('#oldhead')) { oldOpen = !oldOpen; LS.set('oldopen', oldOpen); renderSidebar(); return; }
   const ps = e.target.closest('[data-plsel]');
   if (ps) { const id = +ps.dataset.plsel; plSel.has(id) ? plSel.delete(id) : plSel.add(id); renderSidebar(); return; }
   if (e.target.id === 'selpl') { plSel = plSel ? null : new Set(); plOpen = true; LS.set('plopen', true); renderSidebar(); return; }
