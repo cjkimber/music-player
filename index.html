@@ -620,7 +620,9 @@ function logEvent(t, seconds, wasCounted, event) {
   else if (event === 'skip') liveSkips[t.id] = (liveSkips[t.id] || 0) + 1;
   derive(t); computeRanks(); if (wasCounted) computeMoves();
   send({ action: 'play', pid: t.id, seconds: Math.round(seconds), counted: wasCounted, event, device: DEVICE, ts });
-  cacheModel(); renderRows(); renderSidebar();
+  cacheModel();
+  if (wasCounted) refresh(true);   // a counted play can change positions, so rebuild the list (keeps scroll) and the chart range
+  else { renderRows(); renderSidebar(); }
 }
 let cacheTimer;
 function cacheModel() {   // store edits/plays locally too so a reload while offline still shows them
