@@ -1048,12 +1048,21 @@ function renderStats() {
 function openSettings() {
   const link = () => location.origin + location.pathname + '#setup=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg)))).replace(/\+/g, '-').replace(/\//g, '_');
   const bg = modal(`<h3>Settings</h3>` +
+    (configured() ? '' : `<label>Have a setup link? Paste it here and tap the button</label><input id="cfglink" placeholder="Paste the long setup link" autocomplete="off"><button class="pill" id="uselink" style="margin:6px 0 10px">Use this link</button><p style="margin:0 0 8px">Or fill in the three boxes below by hand.</p>`) +
     `<label>Google Sheet address (the Apps Script web app URL)</label><input id="cfgapi" value="${esc(cfg.api)}" placeholder="https://script.google.com/macros/s/…/exec">` +
     `<label>Music server address (your Cloudflare Worker)</label><input id="cfgaudio" value="${esc(cfg.audio)}" placeholder="https://music.yourname.workers.dev">` +
     `<label>Secret key</label><input id="cfgtoken" type="password" value="${esc(cfg.token)}" autocomplete="off">` +
     (configured() ? `<p style="margin-top:14px">To set up your iPhone: send yourself this link and open it there. It fills these boxes in for you. Keep it private, as it contains your key.</p><button class="pill" id="copylink">Copy setup link</button> <button class="pill" id="syncnow">Refresh library now</button>` : '') +
     '<div class="btns"><button id="cfgcancel">Close</button><button class="go" id="cfgsave">Save</button></div>');
   $('#cfgcancel', bg).onclick = () => bg.remove();
+  const ul = $('#uselink', bg); if (ul) ul.onclick = async () => {
+    const m = /setup=([^&\s]+)/.exec($('#cfglink', bg).value);
+    try {
+      const o = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
+      if (!(o.api && o.audio && o.token)) throw 0;
+      cfg = { api: o.api, audio: o.audio.replace(/\/+$/, ''), token: o.token }; LS.set('cfg', cfg); bg.remove(); await boot(true);
+    } catch (e) { toast('That link did not work. Copy the whole link again.', 3500); }
+  };
   $('#cfgsave', bg).onclick = async () => {
     cfg = { api: $('#cfgapi', bg).value.trim(), audio: $('#cfgaudio', bg).value.trim().replace(/\/+$/, ''), token: $('#cfgtoken', bg).value.trim() };
     LS.set('cfg', cfg); bg.remove(); await boot(true);
