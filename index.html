@@ -70,11 +70,14 @@ input,select{font:inherit}
 .bi span{color:var(--dim);float:right;margin-left:8px}.bi.on span{color:#dbe7ff}
 
 /* table */
-#thead,.row{display:grid;grid-template-columns:38px minmax(140px,3fr) 52px minmax(90px,2fr) minmax(90px,2fr) 96px 46px 50px 96px 90px 96px;align-items:center}
+#thead,.row{display:grid;grid-template-columns:var(--cols,38px minmax(140px,1fr) 52px 150px 150px 80px 46px 50px 96px 90px 96px);align-items:center}
 #thead{background:linear-gradient(#fdfdfd,#ececec);border-bottom:1px solid #c5c5c5;font-size:11.5px;font-weight:600;color:#444;flex:0 0 auto}
-#thead div{padding:4px 8px;white-space:nowrap;overflow:hidden;cursor:default;border-right:1px solid #dadada}
+#thead{overflow:hidden}
+#thead div{position:relative;padding:4px 8px;white-space:nowrap;overflow:hidden;cursor:default;border-right:1px solid #dadada}
 #thead div:hover{background:rgba(0,0,0,.04)}
 #thead .r,.row .r{text-align:right}
+.rz{position:absolute;right:-4px;top:0;bottom:0;width:9px;cursor:col-resize;z-index:3;touch-action:none}
+.rz:hover,.rz.on{background:rgba(61,127,224,.35)}
 #scroller{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 #spacer{position:relative;width:100%}
 .row{position:absolute;left:0;right:0;height:var(--rh);border-bottom:0}
@@ -381,10 +384,39 @@ const COLS = [
   ['n', '#', ''], ['title', 'Name', ''], ['time', 'Time', 'r'], ['artist', 'Artist', ''], ['album', 'Album', ''], ['genre', 'Genre', ''],
   ['year', 'Year', 'r'], ['plays', 'Plays', 'r'], ['last', 'Last Played', ''], ['rating', 'Rating', ''], ['added', 'Date Added', ''],
 ];
+const DEFAULT_W = [38, null, 52, 150, 150, 80, 46, 50, 96, 90, 96];   // null = the Name column takes the leftover space
+let colW = LS.get('colw2', null);
+if (!Array.isArray(colW) || colW.length !== DEFAULT_W.length) colW = DEFAULT_W.slice();
+function applyCols() {
+  document.documentElement.style.setProperty('--cols', colW.map(w => w == null ? 'minmax(140px,1fr)' : Math.round(w) + 'px').join(' '));
+}
+applyCols();
+(function () {
+  let drag = null;
+  const head = document.getElementById('thead');
+  head.addEventListener('pointerdown', e => {
+    const h = e.target.closest('.rz'); if (!h) return;
+    e.preventDefault(); e.stopPropagation();
+    const cell = h.parentElement, idx = [...head.children].indexOf(cell);
+    drag = { idx, x: e.clientX, w: cell.getBoundingClientRect().width, h };
+    h.classList.add('on'); h.setPointerCapture(e.pointerId);
+  });
+  head.addEventListener('pointermove', e => {
+    if (!drag) return;
+    colW[drag.idx] = Math.max(idxMin(drag.idx), drag.w + (e.clientX - drag.x)); applyCols();
+  });
+  const end = () => { if (!drag) return; drag.h.classList.remove('on'); drag = null; LS.set('colw2', colW); };
+  head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
+  head.addEventListener('dblclick', e => {
+    const h = e.target.closest('.rz'); if (!h) return;
+    const idx = [...head.children].indexOf(h.parentElement); colW[idx] = DEFAULT_W[idx]; applyCols(); LS.set('colw2', colW);
+  });
+  function idxMin(i) { return i === 0 ? 24 : 36; }
+})();
 function renderHead() {
   $('#thead').innerHTML = COLS.map(([k, l, c]) => {
     const on = sortState && sortState.k === k;
-    return `<div class="${c}" data-sort="${k}">${l}${on ? (sortState.dir > 0 ? ' ▲' : ' ▼') : ''}</div>`;
+    return `<div class="${c}" data-sort="${k}">${l}${on ? (sortState.dir > 0 ? ' ▲' : ' ▼') : ''}<span class="rz" title="Drag to resize, double-click to reset"></span></div>`;
   }).join('');
 }
 function starsHTML(r) {
@@ -684,6 +716,7 @@ $('#scroller').addEventListener('touchstart', e => {   // long-press on a phone 
 }, { passive: true });
 ['touchend', 'touchmove', 'touchcancel'].forEach(n => $('#scroller').addEventListener(n, () => clearTimeout(pressTimer), { passive: true }));
 $('#thead').addEventListener('click', e => {
+  if (e.target.classList.contains('rz')) return;
   const k = e.target.closest('[data-sort]')?.dataset.sort; if (!k || k === 'n') return;
   if (sortState && sortState.k === k) { sortState = sortState.dir > 0 ? { k, dir: -1 } : null; } else sortState = { k, dir: (k === 'plays' || k === 'last' || k === 'added' || k === 'rating') ? -1 : 1 };
   refresh(false);
