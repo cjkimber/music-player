@@ -50,6 +50,7 @@ input,select{font:inherit}
 .sh button{border:0;background:none;color:#7b8088;font-size:15px;padding:0 4px}
 .c.mv{display:none;white-space:nowrap}
 #thead [data-sort="mv"]{display:none}
+.c.rating,#thead [data-sort="rating"]{display:none!important}   /* ratings are hidden for now; the data is kept */
 .charts .c.mv,.charts #thead [data-sort="mv"]{display:block}
 .mv .up{color:#1f9d4d}.mv .dn{color:#d23a32}
 .mv .jump{display:inline-block;font-size:11px;font-weight:700;color:#fff;border-radius:9px;padding:1px 7px;margin-left:2px}
@@ -525,9 +526,9 @@ if (Array.isArray(colW) && colW.length === 11) colW.splice(8, 0, 62);
 if (Array.isArray(colW) && colW.length === 12) colW.splice(9, 0, DEFAULT_W[9]);
 if (!Array.isArray(colW) || colW.length !== DEFAULT_W.length) colW = DEFAULT_W.slice();
 function applyCols() {
-  const mvIdx = COLS.findIndex(c => c[0] === 'mv'), showMv = view.id === 'charts';
+  const mvIdx = COLS.findIndex(c => c[0] === 'mv'), rtIdx = COLS.findIndex(c => c[0] === 'rating'), showMv = view.id === 'charts';
   document.documentElement.classList.toggle('charts', showMv);
-  document.documentElement.style.setProperty('--cols', colW.filter((w, i) => showMv || i !== mvIdx).map(w => w == null ? 'minmax(140px,1fr)' : Math.round(w) + 'px').join(' '));
+  document.documentElement.style.setProperty('--cols', colW.filter((w, i) => i !== rtIdx && (showMv || i !== mvIdx)).map(w => w == null ? 'minmax(140px,1fr)' : Math.round(w) + 'px').join(' '));
 }
 applyCols();
 (function () {
