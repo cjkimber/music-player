@@ -1043,6 +1043,43 @@ function periodStart(p) {
   if (p === 'last-year') return new Date(n.getFullYear() - 1, 0, 1).toISOString();
   return '';
 }
+let climbSel = LS.get('climbsel', '');
+/* Songs that climbed the most places in the overall ranking during a month or a year (plays with dates only, so this starts Jan 2027). */
+function climbPeriods() {
+  const now = new Date(), out = [], first = new Date(2027, 0, 1);
+  for (let d = new Date(first); d <= now; d = new Date(d.getFullYear(), d.getMonth() + 1, 1))
+    out.push({ key: 'm' + d.getFullYear() + '-' + d.getMonth(), label: d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }), start: d, end: new Date(d.getFullYear(), d.getMonth() + 1, 1) });
+  for (let y = first.getFullYear(); y <= now.getFullYear(); y++) out.push({ key: 'y' + y, label: 'Year ' + y, start: new Date(y, 0, 1), end: new Date(y + 1, 0, 1), year: true });
+  return out;
+}
+function computeClimbers(per) {
+  const n = tracks.length, ix = {}, cnt = new Int32Array(n), inPer = new Int32Array(n);
+  tracks.forEach((t, i) => { ix[t.id] = i; cnt[i] = t.xmlPlays || 0; });
+  const s0 = per.start.toISOString(), s1 = per.end.toISOString();
+  for (const h of history_) if (h[3] === 1 && ix[h[1]] != null && h[0] < s0) cnt[ix[h[1]]]++;
+  const A = snapshotRanks(cnt);
+  for (const h of history_) if (h[3] === 1 && ix[h[1]] != null && h[0] >= s0 && h[0] < s1) { cnt[ix[h[1]]]++; inPer[ix[h[1]]]++; }
+  const B = snapshotRanks(cnt), rows = []; let fresh = 0;
+  for (let i = 0; i < n; i++) {
+    if (!inPer[i]) continue;
+    if (A.pos[i] === 0) { fresh++; continue; }
+    if (B.pos[i] < A.pos[i]) rows.push({ t: tracks[i], gain: A.pos[i] - B.pos[i], from: A.pos[i], to: B.pos[i], n: inPer[i] });
+  }
+  rows.sort((a, b) => b.gain - a.gain || b.n - a.n || coll.compare(a.t.sk.title, b.t.sk.title));
+  return { rows: rows.slice(0, 15), fresh, played: inPer.reduce((a, v) => a + (v ? 1 : 0), 0) };
+}
+function climbersHTML() {
+  const pers = climbPeriods(); if (!pers.length) return '';
+  let per = pers.find(p => p.key === climbSel);
+  if (!per) { const months = pers.filter(p => !p.year); per = months[months.length - 1]; }
+  const r = computeClimbers(per);
+  const btns = pers.map(p => `<button class="pill${p.key === per.key ? ' on' : ''}" data-climb="${p.key}">${p.label}</button>`).join(' ');
+  const body = r.rows.length ? r.rows.map((x, i) => `<div class="li"><span class="p" style="width:22px;color:#999">${i + 1}</span><span class="t">${esc(x.t.title)} <small>${esc(x.t.artist)}</small></span>` +
+      `<span class="p" style="color:#1f9d4d;font-weight:700;white-space:nowrap">▲ ${x.gain.toLocaleString()}</span><span class="p" style="color:#8b919a;white-space:nowrap;min-width:110px;text-align:right">#${x.from.toLocaleString()} → #${x.to.toLocaleString()}</span></div>`).join('')
+    : `<div class="note">${r.played ? 'No song has climbed yet in this period.' : 'No plays in this period yet.'}</div>`;
+  return `<div class="lst" style="margin-top:18px"><h3>Biggest climbers</h3><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px">${btns}</div>${body}` +
+    `<div class="note" style="margin-top:6px">Places gained in your overall play-count ranking during ${per.year ? per.label.toLowerCase() : per.label}.${r.fresh ? ` ${r.fresh} song${r.fresh === 1 ? '' : 's'} played for the first time are not counted.` : ''}</div></div>`;
+}
 function renderStats() {
   const el = $('#stats'), start = periodStart(statsPeriod), end = statsPeriod === 'last-year' ? new Date(new Date().getFullYear(), 0, 1).toISOString() : '9';
   let counts = {};            // playId -> plays in period
@@ -1053,8 +1090,6 @@ function renderStats() {
   const agg = f => { const m = {}; rows.forEach(r => { const k = f(r.t) || 'Unknown'; m[k] = (m[k] || 0) + r.n; }); return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 15); };
   const list = (title, arr) => `<div class="lst"><h3>${title}</h3>${arr.length ? arr.map(([k, n], i) => `<div class="li"><span class="p" style="width:22px;color:#999">${i + 1}</span><span class="t">${k}</span><span class="p">${n}</span></div>`).join('') : '<div class="note">Nothing yet.</div>'}</div>`;
   const topTracks = [...rows].sort((a, b) => b.n - a.n).slice(0, 15).map(r => [`${esc(r.t.title)} <small>${esc(r.t.artist)}</small>`, r.n]);
-  const disc = statsPeriod === 'all' ? '' : (() => { const seen = new Set(); history_.forEach(h => { if (h[3] === 1 && h[0] < start) seen.add(h[1]); });
-    return rows.filter(r => r.t.xmlPlays === 0 && !seen.has(r.t.id)).length; })();
   // months chart from the live history
   const months = []; const now = new Date();
   for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ d, key: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), n: 0 }); }
@@ -1062,16 +1097,13 @@ function renderStats() {
   const mx = Math.max(1, ...months.map(m => m.n));
   const pbtn = (k, l) => `<button class="pill${statsPeriod === k ? ' on' : ''}" data-p="${k}">${l}</button> `;
   el.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap">${pbtn('all', 'All time')}${pbtn('year', 'This year')}${pbtn('month', 'This month')}${pbtn('week', 'Last 7 days')}</div>` +
-    `<div class="cards"><div class="card"><div class="k">Plays</div><div class="v">${total.toLocaleString()}</div></div>` +
-    `<div class="card"><div class="k">Listening time</div><div class="v">${secs > 86400 ? (secs / 86400).toFixed(1) + ' days' : (secs / 3600).toFixed(1) + ' h'}</div></div>` +
-    `<div class="card"><div class="k">Different songs</div><div class="v">${rows.length.toLocaleString()}</div></div>` +
-    (statsPeriod === 'all' ? `<div class="card"><div class="k">Never played</div><div class="v">${tracks.filter(t => t.plays === 0).length.toLocaleString()}</div></div>` : `<div class="card"><div class="k">New to you</div><div class="v">${disc}</div></div>`) + '</div>' +
-    (statsPeriod === 'all' ? '' : '') +
+    climbersHTML() +
     `<div class="cols">${list('Most played songs', topTracks)}${list('Top artists', agg(t => esc(t.artist)))}${list('Top albums', agg(t => esc(t.album)))}${list('Top genres', agg(t => esc(t.genre)))}</div>` +
     `<h3 style="margin:30px 0 0">Plays per month (last 12 months)</h3><div class="bars">${months.map(m => `<div style="height:${Math.round(m.n / mx * 100)}%" title="${m.n} plays"></div>`).join('')}</div>` +
     `<div class="barlab">${months.map(m => `<div>${m.d.toLocaleDateString('en-GB', { month: 'short' })}</div>`).join('')}</div>` +
     `<p class="note">Your iTunes play counts have no dates attached, so they appear under “All time” only. Monthly and yearly figures start filling in from the first day you listen with this player.</p>`;
   el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { statsPeriod = b.dataset.p; renderStats(); });
+  el.querySelectorAll('[data-climb]').forEach(b => b.onclick = () => { climbSel = b.dataset.climb; LS.set('climbsel', climbSel); renderStats(); });
 }
 
 /* ============ settings ============ */
