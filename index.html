@@ -426,7 +426,7 @@ function computeMoves() {
       mv[i] = {
         dir: prev.pos[i] === 0 || cur.pos[i] < prev.pos[i] ? 'up' : 'down', from: prev.pos[i], to: cur.pos[i], fresh: prev.pos[i] === 0,
         jump: prev.band[i] >= 0 && b !== prev.band[i] ? (b < prev.band[i] ? 'up' : 'down') : '',
-        label: `${b ? cur.ends[b - 1] + 1 : 1}–${cur.ends[b]}`,
+        label: `Top ${cur.ends[b]}`,
       };
     }
     prev = cur;
@@ -444,9 +444,9 @@ function mvHTML(t) {
 let chartIdx = LS.get('chartidx', 0);
 function renderChartBar() {
   const bands = chartBands(); if (chartIdx >= bands.length) chartIdx = Math.max(0, bands.length - 1);
-  $('#chsel').innerHTML = bands.map((b, i) => `<option value="${i}"${i === chartIdx ? ' selected' : ''}>${b.from} – ${b.to}</option>`).join('');
+  $('#chsel').innerHTML = bands.map((b, i) => `<option value="${i}"${i === chartIdx ? ' selected' : ''}>Top ${b.to}</option>`).join('');
   const b = bands[chartIdx];
-  $('#chnote').textContent = b ? `${b.list.length} songs · ${b.list[0].plays} to ${b.list[b.list.length - 1].plays} plays` : 'No plays yet';
+  $('#chnote').textContent = b ? `Songs ${b.from} – ${b.to} · ${b.list.length} songs · ${b.list[0].plays} to ${b.list[b.list.length - 1].plays} plays` : 'No plays yet';
   $('#chprev').disabled = chartIdx <= 0; $('#chnext').disabled = chartIdx >= bands.length - 1;
 }
 function setChart(i) { chartIdx = i; LS.set('chartidx', i); sortState = null; selection = new Set(); anchor = -1; refresh(false); }
