@@ -1061,7 +1061,7 @@ function renderStats() {
   history_.forEach(h => { if (h[3] === 1) { const m = months.find(x => x.key === String(h[0]).slice(0, 7)); if (m) m.n++; } });
   const mx = Math.max(1, ...months.map(m => m.n));
   const pbtn = (k, l) => `<button class="pill${statsPeriod === k ? ' on' : ''}" data-p="${k}">${l}</button> `;
-  el.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap">${pbtn('all', 'All time')}${pbtn('year', 'This year')}${pbtn('last-year', 'Last year')}${pbtn('month', 'This month')}${pbtn('week', 'Last 7 days')}</div>` +
+  el.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap">${pbtn('all', 'All time')}${pbtn('year', 'This year')}${pbtn('month', 'This month')}${pbtn('week', 'Last 7 days')}</div>` +
     `<div class="cards"><div class="card"><div class="k">Plays</div><div class="v">${total.toLocaleString()}</div></div>` +
     `<div class="card"><div class="k">Listening time</div><div class="v">${secs > 86400 ? (secs / 86400).toFixed(1) + ' days' : (secs / 3600).toFixed(1) + ' h'}</div></div>` +
     `<div class="card"><div class="k">Different songs</div><div class="v">${rows.length.toLocaleString()}</div></div>` +
