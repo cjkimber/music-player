@@ -61,6 +61,13 @@ input,select{font:inherit}
 #plhead{cursor:pointer;user-select:none}
 #plhead:hover{color:#5a6068}
 #plhead .lbl{flex:1}
+.plselbar{display:flex;gap:6px;padding:4px 10px 6px 14px}
+.plselbar button{font:inherit;font-size:12px;padding:3px 9px;border:1px solid #b9bec5;border-radius:10px;background:#fff;cursor:pointer}
+.plselbar #pldelsel:not([disabled]){background:#c0342b;border-color:#c0342b;color:#fff}
+.plselbar button[disabled]{color:#aaa;cursor:default}
+.plchk .bx{display:inline-block;width:20px}
+.plchk.on{background:#dfe9f7}
+#selpl{margin-right:4px}
 #chartbar{display:none;align-items:center;gap:8px;padding:7px 14px;border-bottom:1px solid var(--line);background:#fafafa}
 #chartbar.show{display:flex}
 #chartbar select{font:inherit;padding:3px 8px;border:1px solid #c5c9d0;border-radius:6px;background:#fff;min-width:110px}
@@ -504,12 +511,16 @@ function computeList() {
 
 /* ============ rendering: sidebar ============ */
 let plOpen = LS.get('plopen', false);
+let plSel = null;   // null = normal; a Set of playlist ids while choosing playlists to delete
 function renderSidebar() {
   const si = (id, name, extra) => `<div class="si${view.id === id ? ' on' : ''}" data-view="${esc(id)}" ${extra || ''}>${esc(name)}</div>`;
   $('#sidebar').innerHTML =
     '<div class="sh">LIBRARY</div>' + si('songs', '♫  Songs') + si('charts', '▲  Charts') + si('stats', '▥  Stats') +
-    `<div class="sh" id="plhead" title="Click to show or hide your playlists"><span class="lbl"><span class="caret">${plOpen ? '▾' : '▸'}</span>PLAYLISTS<span class="cnt">${playlists.length}</span></span><button id="newpl" title="New playlist">＋</button></div>` +
-    (plOpen ? [...playlists].sort((a, b) => coll.compare(a.name, b.name)).map(p => si('p:' + p.id, p.name, `data-pl="${p.id}"`)).join('') : '') +
+    `<div class="sh" id="plhead" title="Click to show or hide your playlists"><span class="lbl"><span class="caret">${plOpen ? '▾' : '▸'}</span>PLAYLISTS<span class="cnt">${playlists.length}</span></span>${playlists.length ? '<button id="selpl" title="Choose several playlists to delete">☑</button>' : ''}<button id="newpl" title="New playlist">＋</button></div>` +
+    (plOpen && plSel ? `<div class="plselbar"><button id="pldelsel"${plSel.size ? '' : ' disabled'}>Delete ${plSel.size ? plSel.size + ' selected' : '(choose playlists)'}</button><button id="plselcancel">Cancel</button></div>` : '') +
+    (plOpen ? [...playlists].sort((a, b) => coll.compare(a.name, b.name)).map(p => plSel
+      ? `<div class="si plchk${plSel.has(p.id) ? ' on' : ''}" data-plsel="${p.id}"><span class="bx">${plSel.has(p.id) ? '☑' : '☐'}</span>${esc(p.name)}</div>`
+      : si('p:' + p.id, p.name, `data-pl="${p.id}"`)).join('') : '') +
     `<div class="si" id="openSettings" style="margin-top:10px;color:#666">⚙  Settings</div>` +
     `<div id="syncnote">${lastSync ? 'Synced ' + esc(new Date(lastSync).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : 'Not synced yet'}` +
     `${outbox.length ? ' · ' + outbox.length + ' waiting to send' : ''}</div>`;
@@ -879,6 +890,11 @@ $('#search').addEventListener('input', e => { searchText = e.target.value.trim()
 $('#menubtn').onclick = () => $('#sidebar').classList.toggle('show');
 $('#content').addEventListener('click', e => { const sb = $('#sidebar'); if (sb.classList.contains('show')) { sb.classList.remove('show'); e.stopPropagation(); e.preventDefault(); } }, true);
 $('#sidebar').addEventListener('click', e => {
+  const ps = e.target.closest('[data-plsel]');
+  if (ps) { const id = +ps.dataset.plsel; plSel.has(id) ? plSel.delete(id) : plSel.add(id); renderSidebar(); return; }
+  if (e.target.id === 'selpl') { plSel = plSel ? null : new Set(); plOpen = true; LS.set('plopen', true); renderSidebar(); return; }
+  if (e.target.id === 'plselcancel') { plSel = null; renderSidebar(); return; }
+  if (e.target.id === 'pldelsel') { deleteManyPlaylists([...plSel]); return; }
   const v = e.target.closest('[data-view]');
   if (v) { setView(v.dataset.view); $('#sidebar').classList.remove('show'); return; }
   if (e.target.id === 'newpl') { newPlaylist(); return; }
@@ -1018,6 +1034,14 @@ function deletePlaylist(p) {
   if (!confirm('Delete the playlist “' + p.name + '”? Your songs stay in the library.')) return;
   playlists = playlists.filter(x => x.id !== p.id); send({ action: 'playlistDelete', id: p.id });
   if (view.id === 'p:' + p.id) setView('songs'); else refresh(true); cacheModel();
+}
+function deleteManyPlaylists(ids) {
+  const list = ids.map(id => playlists.find(x => x.id === id)).filter(Boolean); if (!list.length) return;
+  if (!confirm('Delete these ' + list.length + ' playlist' + (list.length === 1 ? '' : 's') + '?\n\n' + list.map(p => '• ' + p.name).join('\n') + '\n\nYour songs stay in the library.')) return;
+  const gone = new Set(list.map(p => p.id));
+  playlists = playlists.filter(x => !gone.has(x.id)); list.forEach(p => send({ action: 'playlistDelete', id: p.id }));
+  plSel = null; cacheModel();
+  if (view.id.startsWith('p:') && gone.has(+view.id.slice(2))) setView('songs'); else refresh(true);
 }
 function pickPlaylist(ids) {
   const bg = modal(`<h3>Add ${ids.length} song${ids.length === 1 ? '' : 's'} to a playlist</h3><input id="plq" placeholder="Find a playlist">` +
