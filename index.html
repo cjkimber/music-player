@@ -470,7 +470,16 @@ function oldPlayYears() {
   for (const t of tracks) { const y = lastYear(t); if (y && y < cy) m.set(y, (m.get(y) || 0) + 1); }
   return [...m.entries()].sort((a, b) => a[0] - b[0]);
 }
+/* Year added: automatic lists, every song in the list for the year in its Date Added. */
+const addedYear = t => t.added ? +String(t.added).slice(0, 4) : 0;
+function addedYears() {
+  const m = new Map();
+  for (const t of tracks) { const y = addedYear(t); if (y) m.set(y, (m.get(y) || 0) + 1); }
+  return [...m.entries()].sort((a, b) => b[0] - a[0]);
+}
 function viewInfo() {
+  if (view.id.startsWith('add:')) { const y = +view.id.slice(4);
+    return { name: 'Added in ' + y, base: () => tracks.filter(t => addedYear(t) === y).sort((a, b) => String(b.added).localeCompare(String(a.added))), fixed: true }; }
   if (view.id.startsWith('old:')) { const y = +view.id.slice(4);
     return { name: 'Last played in ' + y, base: () => tracks.filter(t => lastYear(t) === y).sort((a, b) => String(a.last).localeCompare(String(b.last))), fixed: true }; }
   if (view.id === 'songs') return { name: 'Songs', base: () => tracks };
@@ -520,7 +529,7 @@ function computeList() {
 
 /* ============ rendering: sidebar ============ */
 let plOpen = LS.get('plopen', false);
-let oldOpen = LS.get('oldopen', true);
+let oldOpen = LS.get('oldopen', true), addOpen = LS.get('addopen', true);
 let plSel = null;   // null = normal; a Set of playlist ids while choosing playlists to delete
 function renderSidebar() {
   const si = (id, name, extra) => `<div class="si${view.id === id ? ' on' : ''}" data-view="${esc(id)}" ${extra || ''}>${esc(name)}</div>`;
@@ -528,6 +537,8 @@ function renderSidebar() {
     '<div class="sh">LIBRARY</div>' + si('songs', '♫  Songs') + si('charts', '▲  Charts') + si('stats', '▥  Stats') +
     (() => { const oy = oldPlayYears(); return oy.length ? `<div class="sh" id="oldhead" title="Songs grouped by the year you last played them"><span class="lbl"><span class="caret">${oldOpen ? '▾' : '▸'}</span>OLD PLAYS<span class="cnt">${oy.reduce((n, x) => n + x[1], 0)}</span></span></div>` +
       (oldOpen ? oy.map(([y, n]) => si('old:' + y, y + '   ·   ' + n)).join('') : '') : ''; })() +
+    (() => { const ay = addedYears(); return ay.length ? `<div class="sh" id="addhead" title="Songs grouped by the year they were added to your library"><span class="lbl"><span class="caret">${addOpen ? '▾' : '▸'}</span>YEAR ADDED<span class="cnt">${ay.length}</span></span></div>` +
+      (addOpen ? ay.map(([y, n]) => si('add:' + y, y + '   ·   ' + n)).join('') : '') : ''; })() +
     `<div class="sh" id="plhead" title="Click to show or hide your playlists"><span class="lbl"><span class="caret">${plOpen ? '▾' : '▸'}</span>PLAYLISTS<span class="cnt">${playlists.length}</span></span>${playlists.length ? `<button id="selpl" title="Choose several playlists to delete">${plSel ? 'Done' : 'Select'}</button>` : ''}<button id="newpl" title="New playlist">＋</button></div>` +
     (plOpen && plSel ? `<div class="plselbar"><button id="pldelsel"${plSel.size ? '' : ' disabled'}>Delete ${plSel.size ? plSel.size + ' selected' : '(choose playlists)'}</button><button id="plselcancel">Cancel</button></div>` : '') +
     (plOpen ? [...playlists].sort((a, b) => coll.compare(a.name, b.name)).map(p => plSel
@@ -902,6 +913,7 @@ $('#search').addEventListener('input', e => { searchText = e.target.value.trim()
 $('#menubtn').onclick = () => $('#sidebar').classList.toggle('show');
 $('#content').addEventListener('click', e => { const sb = $('#sidebar'); if (sb.classList.contains('show')) { sb.classList.remove('show'); e.stopPropagation(); e.preventDefault(); } }, true);
 $('#sidebar').addEventListener('click', e => {
+  if (e.target.closest('#addhead')) { addOpen = !addOpen; LS.set('addopen', addOpen); renderSidebar(); return; }
   if (e.target.closest('#oldhead')) { oldOpen = !oldOpen; LS.set('oldopen', oldOpen); renderSidebar(); return; }
   const ps = e.target.closest('[data-plsel]');
   if (ps) { const id = +ps.dataset.plsel; plSel.has(id) ? plSel.delete(id) : plSel.add(id); renderSidebar(); return; }
