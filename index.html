@@ -1247,7 +1247,7 @@ function openSettings() {
     `<label>Music server address (your Cloudflare Worker)</label><input id="cfgaudio" value="${esc(cfg.audio)}" placeholder="https://music.yourname.workers.dev">` +
     `<label>Secret key</label><input id="cfgtoken" type="password" value="${esc(cfg.token)}" autocomplete="off">` +
     (configured() ? `<p style="margin-top:14px">To set up your iPhone: send yourself this link and open it there. It fills these boxes in for you. Keep it private, as it contains your key.</p><button class="pill" id="copylink">Copy setup link</button> <button class="pill" id="syncnow">Refresh library now</button> <button class="pill" id="chkup">Check uploads</button>` : '') +
-    '<div class="btns"><button id="cfgcancel">Close</button><button class="go" id="cfgsave">Save</button></div>');
+    `<p style="margin-top:12px;font-size:12px;color:#999">Player version ${BUILD}</p><div class="btns"><button id="cfgcancel">Close</button><button class="go" id="cfgsave">Save</button></div>`);
   $('#cfgcancel', bg).onclick = () => bg.remove();
   const ul = $('#uselink', bg); if (ul) ul.onclick = async () => {
     const m = /setup=([^&\s]+)/.exec($('#cfglink', bg).value);
@@ -1281,6 +1281,15 @@ function openSettings() {
 }
 
 /* ============ start up ============ */
+/* Self-update: the phone keeps an old copy of this page. On start, look at the newest copy on the server and reload once if it is newer. */
+const BUILD = '2027-01-02a';
+(async () => {
+  try {
+    const r = await fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+    const m = /const BUILD = '([^']+)'/.exec(await r.text());
+    if (m && m[1] !== BUILD && !sessionStorage.getItem('reloaded-' + m[1])) { sessionStorage.setItem('reloaded-' + m[1], '1'); location.replace(location.pathname + '?v=' + encodeURIComponent(m[1])); }
+  } catch (e) {}
+})();
 async function boot(force) {
   if (!configured()) { refresh(); openSettings(); return; }
   const cached = LS.get('lib');
