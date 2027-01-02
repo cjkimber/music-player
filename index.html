@@ -62,6 +62,10 @@ input,select{font:inherit}
 #plhead:hover{color:#5a6068}
 #plhead .lbl{flex:1}
 #np{display:none}
+.row .c.act{position:absolute;right:2px;top:0;bottom:0;display:flex;align-items:center;padding:0;overflow:visible;opacity:0;width:auto}
+.row:hover .c.act,.row.sel .c.act,.row.playing .c.act{opacity:1}
+.rowadd{border:0;background:rgba(255,255,255,.94);border-radius:50%;width:22px;height:22px;font-size:16px;line-height:1;color:#555;box-shadow:0 0 0 1px #c5c9cf;padding:0;cursor:pointer}
+.sheet div{padding:13px 4px;border-bottom:1px solid #eee;font-size:17px;cursor:pointer}
 .phoneonly{display:none}
 #hotbtn{filter:grayscale(1);opacity:.55} #hotbtn.on{filter:none;opacity:1}
 #home{display:none;flex:1;overflow:auto;padding:14px 14px 40px} #home.show{display:block}
@@ -154,7 +158,7 @@ input,select{font:inherit}
 #queue.show{transform:none}
 #queue h4{margin:0;padding:12px 14px 6px;font-size:13px} #queue .qi{padding:6px 14px;border-bottom:1px solid #f0f0f0}
 #queue .qi small{display:block;color:var(--dim)}
-.modalbg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.modalbg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:120;padding:16px}
 .modal{background:#fff;border-radius:10px;padding:18px 20px;width:440px;max-width:100%;max-height:90vh;overflow:auto;box-shadow:0 14px 40px rgba(0,0,0,.3)}
 .modal h3{margin:0 0 10px;font-size:16px}
 .modal label{display:block;font-size:11.5px;color:#555;margin:9px 0 3px}
@@ -185,21 +189,30 @@ input,select{font:inherit}
   #shufflebtn{order:3} #repeatbtn{order:4} #queuebtn{order:5;font-size:16px} #hotbtn{order:6}
   #shufflebtn,#repeatbtn,#queuebtn,#hotbtn{padding:8px 7px;font-size:20px}
   .phoneonly{display:block}
+  #main{overflow:hidden}
   #lcd{height:58px} #art{width:46px;height:46px} #lcdtitle{font-size:14.5px} #lcdsub{font-size:12.5px} #scrub{font-size:11.5px;margin-top:2px}
-  #np.show{display:flex;position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;box-sizing:border-box;z-index:80;flex-direction:column;align-items:center;background:linear-gradient(#f4f5f7,#dfe2e7);padding:calc(10px + env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom))}
-  #npclose{align-self:flex-start;border:0;background:none;font-size:34px;line-height:1;color:#555;padding:0 8px 4px}
-  #npart{width:min(80vw,42vh);height:min(80vw,42vh);border-radius:14px;margin:8px 0 22px;background:#c9ced6 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:72px;box-shadow:0 10px 30px rgba(0,0,0,.25);flex:0 0 auto}
-  #nptitle{font-size:24px;font-weight:700;text-align:center;line-height:1.2;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-  #npsub{font-size:17px;color:#666;text-align:center;margin-top:6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .npscrub{width:100%;margin-top:22px}
-  #npseek{width:100%;height:34px;margin:0;accent-color:var(--accent)}
-  .npt{display:flex;justify-content:space-between;font-size:15px;color:#666;font-variant-numeric:tabular-nums;margin-top:-2px}
-  .npctl{display:flex;align-items:center;justify-content:space-between;width:100%;max-width:380px;margin-top:14px}
-  .npctl button{border:0;background:none;color:#222;font-size:28px;width:56px;height:56px;display:flex;align-items:center;justify-content:center;padding:0}
-  #npprev::before{content:'\25C0\25C0';font-size:26px;letter-spacing:-5px} #npnext::before{content:'\25B6\25B6';font-size:26px;letter-spacing:-5px}
-  #npplay{font-size:44px!important;width:76px!important;height:76px!important;border-radius:50%;background:#fff!important;box-shadow:0 2px 10px rgba(0,0,0,.2)}
-  #nphot{margin-top:auto;font:inherit;font-size:18px;font-weight:600;padding:12px 26px;border:1px solid #d5d9df;border-radius:24px;background:#fff;color:#1b1d21}
+  /* now playing: a panel about a third of the screen tall, docked at the bottom */
+  #np.show{display:flex;position:fixed;left:0;bottom:0;width:100vw;height:33vh;height:33dvh;min-height:252px;box-sizing:border-box;z-index:80;flex-direction:column;background:linear-gradient(#f8f9fa,#e6e9ee);border-radius:18px 18px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.22);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+  .nptop{display:flex;align-items:center;gap:12px;width:100%}
+  #npart{width:72px;height:72px;border-radius:10px;flex:0 0 auto;background:#c9ced6 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:30px;box-shadow:0 3px 10px rgba(0,0,0,.2)}
+  .npinfo{flex:1;min-width:0}
+  #nptitle{font-size:18px;font-weight:700;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  #npsub{font-size:14px;color:#666;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #npclose{border:0;background:none;font-size:34px;line-height:1;color:#555;padding:0 4px;align-self:flex-start}
+  .npscrub{width:100%;margin-top:4px}
+  #npseek{width:100%;height:26px;margin:0;accent-color:var(--accent)}
+  .npt{display:flex;justify-content:space-between;font-size:13px;color:#666;font-variant-numeric:tabular-nums;margin-top:-2px}
+  .npctl{display:flex;align-items:center;justify-content:space-between;width:100%;max-width:380px;margin:0 auto}
+  .npctl button{border:0;background:none;color:#222;font-size:24px;width:48px;height:48px;display:flex;align-items:center;justify-content:center;padding:0}
+  #npprev::before{content:'\25C0\25C0';font-size:22px;letter-spacing:-4px} #npnext::before{content:'\25B6\25B6';font-size:22px;letter-spacing:-4px}
+  #npplay{font-size:30px!important;width:58px!important;height:58px!important;border-radius:50%;background:#fff!important;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+  .npact{display:flex;gap:10px;width:100%;margin-top:auto}
+  .npact button{flex:1;font:inherit;font-size:15px;font-weight:600;padding:9px 6px;border:1px solid #d5d9df;border-radius:20px;background:#fff;color:#1b1d21}
   #nphot.on{background:#fff1e8;border-color:#e8590c;color:#c2410c}
+  html.npopen #content{padding-bottom:max(33dvh,252px)}
+  html.npopen #sidebar{padding-bottom:max(33dvh,252px)}
+  .row .c.act{position:static;opacity:1;padding:0;justify-content:center;overflow:visible}
+  .rowadd{width:34px;height:34px;font-size:22px}
   #lcd{order:7;flex:1 1 160px;max-width:none;margin:0;height:50px}
   #prevbtn,#playbtn,#nextbtn{font-size:0;padding:0;width:38px;height:42px;display:flex;align-items:center;justify-content:center;color:#333}
   #prevbtn{order:8} #playbtn{order:9;width:42px} #nextbtn{order:10}
@@ -223,7 +236,7 @@ input,select{font:inherit}
   #chnote{display:none}
   /* song rows */
   #thead{display:none}
-  .row{grid-template-columns:minmax(0,1fr) 44px 34px;align-items:center;padding:0 10px 0 14px;border-bottom:1px solid #eef0f3}
+  .row{grid-template-columns:minmax(0,1fr) 44px 34px 44px;align-items:center;padding:0 10px 0 14px;border-bottom:1px solid #eef0f3}
   .row.odd{background:#fff}
   .row .c.n,.row .c.pos,.row .c.mv,.row .c.artist,.row .c.album,.row .c.genre,.row .c.year,.row .c.last,.row .c.added,.row .c.rating{display:none}
   .row .c.title{white-space:normal}
@@ -290,12 +303,10 @@ input,select{font:inherit}
   </div>
 </div>
 <div id="np">
-  <button id="npclose" aria-label="Close">⌄</button>
-  <div id="npart"></div>
-  <div id="nptitle"></div><div id="npsub"></div>
+  <div class="nptop"><div id="npart"></div><div class="npinfo"><div id="nptitle"></div><div id="npsub"></div></div><button id="npclose" aria-label="Make the player smaller" title="Make smaller">⌄</button></div>
   <div class="npscrub"><input id="npseek" type="range" min="0" max="1000" value="0"><div class="npt"><span id="nptcur">0:00</span><span id="nptrem">-0:00</span></div></div>
   <div class="npctl"><button id="npshuf" aria-label="Shuffle">⇄</button><button id="npprev" aria-label="Previous"></button><button id="npplay" aria-label="Play"></button><button id="npnext" aria-label="Next"></button><button id="nprep" aria-label="Repeat">↻</button></div>
-  <button id="nphot">🔥 Hot list</button>
+  <div class="npact"><button id="nphot">🔥 Hot list</button><button id="npadd">＋ Playlist</button></div>
 </div>
 <div id="toast"></div>
 <audio id="audio" preload="auto"></audio>
@@ -686,7 +697,7 @@ function rowHTML(t, i, rh) {
     `<div class="c r time">${fmtTime(t.seconds)}</div>` +
     `<div class="c artist">${esc(t.artist)}</div><div class="c album">${esc(t.album)}</div><div class="c genre">${esc(t.genre)}</div>` +
     `<div class="c r year">${esc(t.year)}</div><div class="c r plays">${t.plays || ''}</div><div class="c r pos">${t.pos ? '#' + t.pos : ''}</div><div class="c mv">${mvHTML(t)}</div><div class="c last">${fmtDate(t.last)}</div>` +
-    `<div class="c rating">${starsHTML(t.rating)}</div><div class="c added">${fmtDate(t.added)}</div></div>`;
+    `<div class="c rating">${starsHTML(t.rating)}</div><div class="c added">${fmtDate(t.added)}</div><div class="c act"><button class="rowadd" title="Add to Hot list or a playlist" aria-label="More">＋</button></div></div>`;
 }
 function renderRows() {
   updateHotBtn();
@@ -873,7 +884,7 @@ function npSync() {
   const a = $('#art'), n = $('#npart'); n.style.cssText = a.style.cssText; n.textContent = a.textContent;
   $('#npplay').textContent = audio.paused ? '▶' : '❚❚';
   $('#npshuf').style.color = shuffleOn ? 'var(--accent)' : ''; $('#nprep').style.color = repeat !== 'off' ? 'var(--accent)' : ''; $('#nprep').textContent = repeat === 'one' ? '↻¹' : '↻';
-  const on = allHot([current.id]); $('#nphot').classList.toggle('on', on); $('#nphot').textContent = on ? '🔥 In Hot list · tap to remove' : '🔥 Add to Hot list';
+  const on = allHot([current.id]); $('#nphot').classList.toggle('on', on); $('#nphot').textContent = on ? '🔥 In Hot list ✓' : '🔥 Add to Hot list';
 }
 $('#seek').addEventListener('input', e => { seeking = true; const d = audio.duration || 0; $('#tcur').textContent = fmtTime(d * e.target.value / 1000); });
 $('#seek').addEventListener('change', e => { const d = audio.duration || 0; audio.currentTime = d * e.target.value / 1000; seeking = false; });
@@ -892,7 +903,7 @@ $('#vol').oninput = e => { audio.volume = +e.target.value; LS.set('vol', +e.targ
 /* now playing + artwork */
 function setNowPlaying(t) {
   $('#lcdtitle').textContent = t.title || 'Unknown'; $('#lcdsub').textContent = [t.artist, t.album].filter(Boolean).join(' — ');
-  document.title = t.title + ' · Music'; setTimeout(npSync, 0);
+  document.title = t.title + ' · Music'; if (matchMedia('(max-width:820px)').matches && !LS.get('npmin', false)) npOpen(); setTimeout(npSync, 0);
   const art = $('#art'); art.style.backgroundImage = ''; art.textContent = (t.album || t.title || '?').trim().charAt(0).toUpperCase();
   art.style.background = 'hsl(' + (hash(t.album + t.artist) % 360) + ',35%,55%)';
   fetchArt(t).then(url => {
@@ -963,6 +974,7 @@ let lastClick = { i: -1 };
 $('#scroller').addEventListener('click', e => {
   const star = e.target.closest('[data-star]'), row = e.target.closest('.row'); if (!row) return;
   const i = +row.dataset.i, t = listNow[i];
+  if (e.target.closest('.rowadd')) { if (t) openSongSheet(t); return; }
   if (star) { const n = +star.dataset.star; setRating([t], t.rating === n ? 0 : n); return; }
   if (e.shiftKey && anchor >= 0) { const [a, b] = [Math.min(anchor, i), Math.max(anchor, i)]; selection = new Set(listNow.slice(a, b + 1).map(x => x.id)); }
   else if (e.metaKey || e.ctrlKey) { selection.has(t.id) ? selection.delete(t.id) : selection.add(t.id); anchor = i; }
@@ -1049,9 +1061,14 @@ $('#home').addEventListener('click', e => {
   else if (el.dataset.act === 'shufflehot') { const h = hotPl(), l = h ? h.items.map(i => byId[i]).filter(playable) : []; if (l.length) startPlaylist(l, Math.floor(Math.random() * l.length), { shuffle: true }); else toast('Nothing playable in the Hot list'); }
 });
 $('#homebtn').onclick = () => setView('home');
-$('#lcd').addEventListener('click', e => { if (!matchMedia('(max-width:820px)').matches || e.target.closest('#seek') || !current) return; $('#np').classList.add('show'); npSync();
-  const d = audio.duration || current.seconds || 0, t = audio.currentTime || 0; $('#npseek').value = d ? Math.round(t / d * 1000) : 0; $('#nptcur').textContent = fmtTime(t); $('#nptrem').textContent = '-' + fmtTime(d - t); });
-$('#npclose').onclick = () => $('#np').classList.remove('show');
+$('#lcd').addEventListener('click', e => { if (!matchMedia('(max-width:820px)').matches || e.target.closest('#seek') || !current) return; npOpen(); });
+function npOpen() {
+  $('#np').classList.add('show'); document.documentElement.classList.add('npopen'); LS.set('npmin', false); npSync();
+  const d = audio.duration || (current && current.seconds) || 0, t = audio.currentTime || 0; $('#npseek').value = d ? Math.round(t / d * 1000) : 0; $('#nptcur').textContent = fmtTime(t); $('#nptrem').textContent = '-' + fmtTime(d - t);
+}
+function npClose() { $('#np').classList.remove('show'); document.documentElement.classList.remove('npopen'); LS.set('npmin', true); }
+$('#npclose').onclick = npClose;
+$('#npadd').onclick = () => { if (current) pickPlaylist([current.id]); };
 $('#npseek').addEventListener('input', e => { seeking = true; const d = audio.duration || 0; $('#nptcur').textContent = fmtTime(d * e.target.value / 1000); $('#nptrem').textContent = '-' + fmtTime(d - d * e.target.value / 1000); });
 $('#npseek').addEventListener('change', e => { const d = audio.duration || 0; audio.currentTime = d * e.target.value / 1000; seeking = false; });
 $('#npplay').onclick = () => $('#playbtn').click(); $('#npprev').onclick = () => $('#prevbtn').click(); $('#npnext').onclick = () => $('#nextbtn').click();
@@ -1192,6 +1209,20 @@ function deleteManyPlaylists(ids) {
   plSel = null; cacheModel();
   if (view.id.startsWith('p:') && gone.has(+view.id.slice(2))) setView('songs'); else refresh(true);
 }
+function openSongSheet(t) {
+  const hot = allHot([t.id]);
+  const bg = modal(`<h3>${esc(t.title)}</h3><p style="margin:-6px 0 8px;color:#888">${esc(t.artist)}</p><div class="sheet">` +
+    `<div data-a="hot">${hot ? '🔥 Remove from Hot list' : '🔥 Add to Hot list'}</div><div data-a="pl">＋ Add to a playlist…</div><div data-a="next">Play next</div><div data-a="queue">Add to queue</div></div>` +
+    '<div class="btns"><button id="shcancel">Cancel</button></div>');
+  $('#shcancel', bg).onclick = () => bg.remove();
+  $('.sheet', bg).onclick = e => {
+    const d = e.target.closest('[data-a]'); if (!d) return; bg.remove();
+    if (d.dataset.a === 'hot') hot ? removeFromHot([t.id]) : addToHot([t.id]);
+    else if (d.dataset.a === 'pl') pickPlaylist([t.id]);
+    else if (d.dataset.a === 'next') { manualQueue.unshift(t.id); renderQueue(); toast('Added to Up Next'); }
+    else { manualQueue.push(t.id); renderQueue(); toast('Added to queue'); }
+  };
+}
 function pickPlaylist(ids) {
   const bg = modal(`<h3>Add ${ids.length} song${ids.length === 1 ? '' : 's'} to a playlist</h3><input id="plq" placeholder="Find a playlist">` +
     `<div class="plpick" id="pllist"></div><div class="btns"><button id="plcancel">Cancel</button></div>`);
@@ -1328,7 +1359,7 @@ function openSettings() {
 
 /* ============ start up ============ */
 /* Self-update: the phone keeps an old copy of this page. On start, look at the newest copy on the server and reload once if it is newer. */
-const BUILD = '2027-01-02c';
+const BUILD = '2027-01-02d';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
