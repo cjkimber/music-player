@@ -147,6 +147,9 @@ input,select{font:inherit}
 .lst h3{margin:0 0 6px;font-size:13px} .lst .li{display:flex;gap:8px;padding:4px 0;border-bottom:1px solid #eef0f3}
 .li .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .li .t small{color:var(--dim)}
 .li .p{font-variant-numeric:tabular-nums;color:#444}
+.li .pb{border:0;background:none;color:var(--accent);cursor:pointer;width:20px;padding:0;font-size:11px;flex:0 0 auto}
+.li .pb:hover{transform:scale(1.25)}
+.li .t.go{cursor:pointer} .li .t.go:hover{text-decoration:underline}
 .bars{display:flex;align-items:flex-end;gap:4px;height:120px;margin:10px 0 4px}
 .bars div{flex:1;background:var(--accent);border-radius:3px 3px 0 0;min-height:1px;position:relative}
 .barlab{display:flex;gap:4px;font-size:10px;color:var(--dim)} .barlab div{flex:1;text-align:center}
@@ -562,7 +565,15 @@ const hotTargets = () => selection.size ? [...selection] : (current ? [current.i
 const allHot = ids => { const h = hotPl(); if (!h || !ids.length) return false; const s = new Set(h.items); return ids.every(i => s.has(i)); };
 function updateHotBtn() { npSync(); const b = $('#hotbtn'); if (!b) return; const on = allHot(hotTargets()); b.classList.toggle('on', on); b.title = on ? 'Remove from Hot list' : 'Add to Hot list'; }
 function toggleHot() { const ids = hotTargets(); if (!ids.length) { toast('Play or select a song first'); return; } allHot(ids) ? removeFromHot(ids) : addToHot(ids); }
+/* Songs for an artist / album / genre (used by the Stats lists). Album order = disc and track; others = artist, album, track. */
+function tracksFor(kind, v) {
+  const f = kind === 'artist' ? t => (t.artist || '') === v : kind === 'album' ? t => (t.album || '') === v : t => (t.genre || '') === v;
+  const l = tracks.filter(f);
+  return kind === 'album' ? l.sort((a, b) => (a.discNo || 0) - (b.discNo || 0) || (a.trackNo || 0) - (b.trackNo || 0) || coll.compare(a.sk.title, b.sk.title)) : l.sort(cmpFor('artist', 1));
+}
 function viewInfo() {
+  const mv = /^(artist|album|genre):([\s\S]*)$/.exec(view.id);
+  if (mv) return { name: mv[2] || 'Unknown', base: () => tracksFor(mv[1], mv[2]), fixed: true };
   if (view.id === 'home') return { name: 'Home' };
   if (view.id === 'hot') return { name: 'Hot list', base: () => { const h = hotPl(); return h ? [...h.items].reverse().map(i => byId[i]).filter(Boolean) : []; }, fixed: true };
   if (view.id.startsWith('add:')) { const y = +view.id.slice(4);
@@ -1296,9 +1307,9 @@ function renderStats() {
   else history_.forEach(h => { if (h[3] === 1 && h[0] >= start && h[0] < end && byId[h[1]]) counts[h[1]] = (counts[h[1]] || 0) + 1; });
   const rows = Object.keys(counts).map(id => ({ t: byId[id], n: counts[id] })).filter(r => r.t);
   const total = rows.reduce((a, r) => a + r.n, 0), secs = rows.reduce((a, r) => a + r.n * r.t.seconds, 0);
-  const agg = f => { const m = {}; rows.forEach(r => { const k = f(r.t) || 'Unknown'; m[k] = (m[k] || 0) + r.n; }); return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 15); };
-  const list = (title, arr) => `<div class="lst"><h3>${title}</h3>${arr.length ? arr.map(([k, n], i) => `<div class="li"><span class="p" style="width:22px;color:#999">${i + 1}</span><span class="t">${k}</span><span class="p">${n}</span></div>`).join('') : '<div class="note">Nothing yet.</div>'}</div>`;
-  const topTracks = [...rows].sort((a, b) => b.n - a.n).slice(0, 15).map(r => [`${esc(r.t.title)} <small>${esc(r.t.artist)}</small>`, r.n]);
+  const agg = (f, kind) => { const m = {}; rows.forEach(r => { const k = f(r.t) || ''; m[k] = (m[k] || 0) + r.n; }); return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, n]) => [esc(k || 'Unknown'), n, [kind, k]]); };
+  const list = (title, arr) => `<div class="lst"><h3>${title}</h3>${arr.length ? arr.map(([k, n, act], i) => `<div class="li" data-k="${act[0]}" data-v="${esc(act[1])}" data-i="${i}"><span class="p" style="width:22px;color:#999">${i + 1}</span><button class="pb" title="Play">▶</button><span class="t go" title="${act[0] === 'song' ? 'Play' : 'Open'}">${k}</span><span class="p">${n}</span></div>`).join('') : '<div class="note">Nothing yet.</div>'}</div>`;
+  const topTracks = [...rows].sort((a, b) => b.n - a.n).slice(0, 15).map(r => [`${esc(r.t.title)} <small>${esc(r.t.artist)}</small>`, r.n, ['song', r.t.id]]);
   // months chart from the live history
   const months = []; const now = new Date();
   for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ d, key: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), n: 0 }); }
@@ -1307,11 +1318,23 @@ function renderStats() {
   const pbtn = (k, l) => `<button class="pill${statsPeriod === k ? ' on' : ''}" data-p="${k}">${l}</button> `;
   el.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap">${pbtn('all', 'All time')}${pbtn('year', 'This year')}${pbtn('month', 'This month')}${pbtn('week', 'Last 7 days')}</div>` +
     climbersHTML() +
-    `<div class="cols">${list('Most played songs', topTracks)}${list('Top artists', agg(t => esc(t.artist)))}${list('Top albums', agg(t => esc(t.album)))}${list('Top genres', agg(t => esc(t.genre)))}</div>` +
+    `<div class="cols">${list('Most played songs', topTracks)}${list('Top artists', agg(t => t.artist, 'artist'))}${list('Top albums', agg(t => t.album, 'album'))}${list('Top genres', agg(t => t.genre, 'genre'))}</div>` +
     `<h3 style="margin:30px 0 0">Plays per month (last 12 months)</h3><div class="bars">${months.map(m => `<div style="height:${Math.round(m.n / mx * 100)}%" title="${m.n} plays"></div>`).join('')}</div>` +
     `<div class="barlab">${months.map(m => `<div>${m.d.toLocaleDateString('en-GB', { month: 'short' })}</div>`).join('')}</div>` +
     `<p class="note">Your iTunes play counts have no dates attached, so they appear under “All time” only. Monthly and yearly figures start filling in from the first day you listen with this player.</p>`;
   el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { statsPeriod = b.dataset.p; renderStats(); });
+  el.querySelectorAll('.lst .li').forEach(li => li.addEventListener('click', e => {
+    const k = li.dataset.k, v = li.dataset.v, playBtn = !!e.target.closest('.pb'), nameClick = !!e.target.closest('.t');
+    if (!playBtn && !nameClick) return;
+    if (k === 'song') {
+      const ids = [...li.parentNode.querySelectorAll('.li')].map(x => x.dataset.v), at = ids.indexOf(v);
+      const list = ids.map(id => byId[id]).filter(Boolean); const t = byId[v];
+      if (!playable(t)) { toast(t && t.drm ? 'This song is copy-protected and can’t play here.' : 'This song’s file isn’t uploaded yet.'); return; }
+      startPlaylist(list.filter(playable), list.filter(playable).indexOf(t));
+    } else if (playBtn) {
+      const l = tracksFor(k, v).filter(playable); if (!l.length) { toast('Nothing in there can play yet'); return; } startPlaylist(l, 0);
+    } else setView(k + ':' + v);
+  }));
   el.querySelectorAll('[data-climb]').forEach(b => b.onclick = () => { climbSel = b.dataset.climb; LS.set('climbsel', climbSel); renderStats(); });
 }
 
@@ -1359,7 +1382,7 @@ function openSettings() {
 
 /* ============ start up ============ */
 /* Self-update: the phone keeps an old copy of this page. On start, look at the newest copy on the server and reload once if it is newer. */
-const BUILD = '2027-01-02d';
+const BUILD = '2027-01-02e';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
