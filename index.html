@@ -61,6 +61,18 @@ input,select{font:inherit}
 #plhead{cursor:pointer;user-select:none}
 #plhead:hover{color:#5a6068}
 #plhead .lbl{flex:1}
+.phoneonly{display:none}
+#hotbtn{filter:grayscale(1);opacity:.55} #hotbtn.on{filter:none;opacity:1}
+#home{display:none;flex:1;overflow:auto;padding:14px 14px 40px} #home.show{display:block}
+#home .hbtns{display:flex;gap:10px;margin-bottom:14px}
+#home .hbig{flex:1;font:inherit;font-size:18px;font-weight:600;padding:16px 10px;border:0;border-radius:14px;background:var(--accent);color:#fff}
+#home .hbig.hot{background:#e8590c}
+#home .hrow{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-radius:12px;background:#f3f4f6;font-size:18px;font-weight:600;margin-bottom:6px}
+#home .hrow span{color:#8b919a;font-weight:400}
+#home .hsec{font-size:12px;font-weight:700;letter-spacing:.05em;color:#8b919a;margin:18px 2px 8px;text-transform:uppercase}
+#home .hchips{display:flex;flex-wrap:wrap;gap:8px}
+#home .hchip{font:inherit;font-size:16px;padding:10px 14px;border:1px solid #d5d9df;border-radius:18px;background:#fff;color:#1b1d21}
+#home .hchip small{color:#8b919a;margin-left:6px;font-size:12px}
 .plselbar{display:flex;gap:6px;padding:4px 10px 6px 14px}
 .plselbar button{font:inherit;font-size:12px;padding:3px 9px;border:1px solid #b9bec5;border-radius:10px;background:#fff;cursor:pointer}
 .plselbar #pldelsel:not([disabled]){background:#c0342b;border-color:#c0342b;color:#fff}
@@ -166,15 +178,17 @@ input,select{font:inherit}
   #vol{display:none}
   #menubtn{display:block;order:1;font-size:22px;padding:6px 10px 6px 4px}
   #search{order:2;flex:1 1 90px;width:auto;min-width:0;font-size:16px;padding:7px 14px;border-radius:18px}
-  #shufflebtn{order:3} #repeatbtn{order:4} #queuebtn{order:5;font-size:16px}
-  #shufflebtn,#repeatbtn,#queuebtn{padding:8px 9px;font-size:20px}
-  #lcd{order:6;flex:1 1 160px;max-width:none;margin:0;height:50px}
+  #shufflebtn{order:3} #repeatbtn{order:4} #queuebtn{order:5;font-size:16px} #hotbtn{order:6}
+  #shufflebtn,#repeatbtn,#queuebtn,#hotbtn{padding:8px 7px;font-size:20px}
+  .phoneonly{display:block}
+  #lcd{order:7;flex:1 1 160px;max-width:none;margin:0;height:50px}
   #prevbtn,#playbtn,#nextbtn{font-size:0;padding:0;width:38px;height:42px;display:flex;align-items:center;justify-content:center;color:#333}
-  #prevbtn{order:7} #playbtn{order:8;width:42px} #nextbtn{order:9}
+  #prevbtn{order:8} #playbtn{order:9;width:42px} #nextbtn{order:10}
   #prevbtn::before{content:'\25C0\25C0';font-size:15px;letter-spacing:-3px}
   #nextbtn::before{content:'\25B6\25B6';font-size:15px;letter-spacing:-3px}
   #playbtn{font-size:26px}
   #sidebar{position:absolute;z-index:30;top:0;bottom:0;left:0;transform:translateX(-102%);transition:transform .18s;box-shadow:6px 0 18px rgba(0,0,0,.18);width:270px}
+  #sidebar:not(.show){box-shadow:none}
   #sidebar.show{transform:none}
   #sidebar .si{padding-top:10px;padding-bottom:10px;font-size:16px}
   #content{position:relative}
@@ -227,6 +241,7 @@ input,select{font:inherit}
       </div>
     </div>
     <div class="rt">
+      <button class="tbtn" id="hotbtn" title="Add to Hot list" aria-label="Hot list">🔥</button>
       <button class="tbtn" id="shufflebtn" title="Shuffle" aria-label="Shuffle">⇄</button>
       <button class="tbtn" id="repeatbtn" title="Repeat" aria-label="Repeat">↻</button>
       <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">
@@ -237,9 +252,10 @@ input,select{font:inherit}
   <div id="main">
     <aside id="sidebar"></aside>
     <section id="content">
-      <div id="viewbar"><span id="viewtitle"></span><span id="viewcount"></span><span class="sp"></span>
+      <div id="viewbar"><button class="pill phoneonly" id="homebtn">⌂ Home</button><span id="viewtitle"></span><span id="viewcount"></span><span class="sp"></span>
         <button class="pill" id="plrename" style="display:none">Rename</button>
         <button class="pill" id="pldelete" style="display:none;color:#c0342b">Delete playlist</button>
+        <button class="pill" id="hotremove" style="display:none;color:#c0342b">Remove from Hot list</button>
         <button class="pill" id="browsebtn">Column Browser</button>
         <button class="pill" id="playallbtn">▶ Play</button>
         <button class="pill" id="shuffleallbtn">⇄ Shuffle</button></div>
@@ -248,6 +264,7 @@ input,select{font:inherit}
       <div id="thead"></div>
       <div id="scroller" tabindex="0"><div id="spacer"></div></div>
       <div id="stats"></div>
+      <div id="home"></div>
       <div class="bottomsafe"></div>
     </section>
     <aside id="queue"></aside>
@@ -459,7 +476,8 @@ function renderChartBar() {
   $('#chprev').disabled = chartIdx <= 0; $('#chnext').disabled = chartIdx >= bands.length - 1;
 }
 function setChart(i) { chartIdx = i; LS.set('chartidx', i); sortState = null; selection = new Set(); anchor = -1; refresh(false); }
-let view = { id: 'songs' }, sortState = null, selection = new Set(), anchor = -1, listNow = [];
+const isPhone = matchMedia('(max-width:820px)').matches;
+let view = { id: isPhone ? 'home' : 'songs' }, sortState = null, selection = new Set(), anchor = -1, listNow = [];
 const browse = { on: false, genre: null, artist: null, album: null };
 let searchText = '';
 
@@ -477,7 +495,38 @@ function addedYears() {
   for (const t of tracks) { const y = addedYear(t); if (y) m.set(y, (m.get(y) || 0) + 1); }
   return [...m.entries()].sort((a, b) => b[0] - a[0]);
 }
+/* Hot list: a real playlist called "Hot list" (so it syncs everywhere), created the first time a song is added. */
+const hotPl = () => playlists.find(p => p.name.trim().toLowerCase() === 'hot list');
+const isHot = p => p.name.trim().toLowerCase() === 'hot list';
+let hotMaking = null;
+function ensureHot() {
+  const h = hotPl(); if (h) return Promise.resolve(h);
+  if (!hotMaking) hotMaking = (async () => {
+    const r = await apiPost({ action: 'playlistCreate', name: 'Hot list' }); if (!r.ok) throw new Error(r.error);
+    const p = { id: Number(r.id), name: r.name, items: [] }; playlists.push(p); return p;
+  })().finally(() => { hotMaking = null; });
+  return hotMaking;
+}
+async function addToHot(ids) {
+  try {
+    const h = await ensureHot(), have = new Set(h.items), add = ids.filter(i => byId[i] && !have.has(i));
+    if (!add.length) { toast('Already in the Hot list'); return; }
+    h.items.push(...add); cacheModel(); refresh(true); send({ action: 'playlistAdd', id: h.id, pids: add });
+    toast(add.length === 1 ? '🔥 Added to Hot list' : `🔥 Added ${add.length} songs to Hot list`);
+  } catch (e) { toast('Couldn’t add to the Hot list: ' + e.message, 4000); }
+}
+function removeFromHot(ids) {
+  const h = hotPl(); if (!h) return; const set = new Set(ids), n = h.items.filter(i => set.has(i)).length; if (!n) return;
+  h.items = h.items.filter(i => !set.has(i)); ids.forEach(pid => send({ action: 'playlistRemove', id: h.id, pid }));
+  selection = new Set(); cacheModel(); refresh(true); toast('Removed from Hot list');
+}
+const hotTargets = () => selection.size ? [...selection] : (current ? [current.id] : []);
+const allHot = ids => { const h = hotPl(); if (!h || !ids.length) return false; const s = new Set(h.items); return ids.every(i => s.has(i)); };
+function updateHotBtn() { const b = $('#hotbtn'); if (!b) return; const on = allHot(hotTargets()); b.classList.toggle('on', on); b.title = on ? 'Remove from Hot list' : 'Add to Hot list'; }
+function toggleHot() { const ids = hotTargets(); if (!ids.length) { toast('Play or select a song first'); return; } allHot(ids) ? removeFromHot(ids) : addToHot(ids); }
 function viewInfo() {
+  if (view.id === 'home') return { name: 'Home' };
+  if (view.id === 'hot') return { name: 'Hot list', base: () => { const h = hotPl(); return h ? [...h.items].reverse().map(i => byId[i]).filter(Boolean) : []; }, fixed: true };
   if (view.id.startsWith('add:')) { const y = +view.id.slice(4);
     return { name: 'Added in ' + y, base: () => tracks.filter(t => addedYear(t) === y).sort((a, b) => String(b.added).localeCompare(String(a.added))), fixed: true }; }
   if (view.id.startsWith('old:')) { const y = +view.id.slice(4);
@@ -534,19 +583,21 @@ let plSel = null;   // null = normal; a Set of playlist ids while choosing playl
 function renderSidebar() {
   const si = (id, name, extra) => `<div class="si${view.id === id ? ' on' : ''}" data-view="${esc(id)}" ${extra || ''}>${esc(name)}</div>`;
   $('#sidebar').innerHTML =
-    '<div class="sh">LIBRARY</div>' + si('songs', '♫  Songs') + si('charts', '▲  Charts') + si('stats', '▥  Stats') +
+    '<div class="sh">LIBRARY</div>' + `<div class="si phoneonly${view.id === 'home' ? ' on' : ''}" data-view="home">⌂  Home</div>` + si('songs', '♫  Songs') + si('charts', '▲  Charts') + si('stats', '▥  Stats') +
+    si('hot', '🔥  Hot list   ·   ' + (hotPl() ? hotPl().items.filter(i => byId[i]).length : 0)) +
     (() => { const oy = oldPlayYears(); return oy.length ? `<div class="sh" id="oldhead" title="Songs grouped by the year you last played them"><span class="lbl"><span class="caret">${oldOpen ? '▾' : '▸'}</span>OLD PLAYS<span class="cnt">${oy.reduce((n, x) => n + x[1], 0)}</span></span></div>` +
       (oldOpen ? oy.map(([y, n]) => si('old:' + y, y + '   ·   ' + n)).join('') : '') : ''; })() +
     (() => { const ay = addedYears(); return ay.length ? `<div class="sh" id="addhead" title="Songs grouped by the year they were added to your library"><span class="lbl"><span class="caret">${addOpen ? '▾' : '▸'}</span>YEAR ADDED<span class="cnt">${ay.length}</span></span></div>` +
       (addOpen ? ay.map(([y, n]) => si('add:' + y, y + '   ·   ' + n)).join('') : '') : ''; })() +
-    `<div class="sh" id="plhead" title="Click to show or hide your playlists"><span class="lbl"><span class="caret">${plOpen ? '▾' : '▸'}</span>PLAYLISTS<span class="cnt">${playlists.length}</span></span>${playlists.length ? `<button id="selpl" title="Choose several playlists to delete">${plSel ? 'Done' : 'Select'}</button>` : ''}<button id="newpl" title="New playlist">＋</button></div>` +
+    `<div class="sh" id="plhead" title="Click to show or hide your playlists"><span class="lbl"><span class="caret">${plOpen ? '▾' : '▸'}</span>PLAYLISTS<span class="cnt">${playlists.filter(p => !isHot(p)).length}</span></span>${playlists.some(p => !isHot(p)) ? `<button id="selpl" title="Choose several playlists to delete">${plSel ? 'Done' : 'Select'}</button>` : ''}<button id="newpl" title="New playlist">＋</button></div>` +
     (plOpen && plSel ? `<div class="plselbar"><button id="pldelsel"${plSel.size ? '' : ' disabled'}>Delete ${plSel.size ? plSel.size + ' selected' : '(choose playlists)'}</button><button id="plselcancel">Cancel</button></div>` : '') +
-    (plOpen ? [...playlists].sort((a, b) => coll.compare(a.name, b.name)).map(p => plSel
+    (plOpen ? [...playlists].filter(p => !isHot(p)).sort((a, b) => coll.compare(a.name, b.name)).map(p => plSel
       ? `<div class="si plchk${plSel.has(p.id) ? ' on' : ''}" data-plsel="${p.id}"><span class="bx">${plSel.has(p.id) ? '☑' : '☐'}</span>${esc(p.name)}</div>`
       : si('p:' + p.id, p.name, `data-pl="${p.id}"`)).join('') : '') +
     `<div class="si" id="openSettings" style="margin-top:10px;color:#666">⚙  Settings</div>` +
     `<div id="syncnote">${lastSync ? 'Synced ' + esc(new Date(lastSync).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : 'Not synced yet'}` +
     `${outbox.length ? ' · ' + outbox.length + ' waiting to send' : ''}</div>`;
+  updateHotBtn();
 }
 
 /* ============ rendering: table ============ */
@@ -611,6 +662,7 @@ function rowHTML(t, i, rh) {
     `<div class="c rating">${starsHTML(t.rating)}</div><div class="c added">${fmtDate(t.added)}</div></div>`;
 }
 function renderRows() {
+  updateHotBtn();
   const rh = RH(), sc = $('#scroller'), n = listNow.length;
   $('#spacer').style.height = n * rh + 'px';
   const first = Math.max(0, Math.floor(sc.scrollTop / rh) - 8), last = Math.min(n, Math.ceil((sc.scrollTop + sc.clientHeight) / rh) + 8);
@@ -621,18 +673,20 @@ function renderRows() {
 }
 function refresh(keepScroll) {
   const info = viewInfo();
-  const stats = view.id === 'stats';
-  $('#stats').classList.toggle('show', stats);
-  $('#scroller').style.display = stats ? 'none' : '';
-  $('#thead').style.display = stats ? 'none' : '';
+  const stats = view.id === 'stats', home = view.id === 'home', special = stats || home;
+  $('#stats').classList.toggle('show', stats); $('#home').classList.toggle('show', home);
+  $('#viewbar').style.display = home ? 'none' : '';
+  $('#scroller').style.display = special ? 'none' : '';
+  $('#thead').style.display = special ? 'none' : '';
   $('#chartbar').classList.toggle('show', view.id === 'charts'); if (view.id === 'charts') renderChartBar();
-  $('#browser').classList.toggle('show', browse.on && !stats);
+  $('#browser').classList.toggle('show', browse.on && !special);
   $('#viewtitle').textContent = info.name;
-  $('#browsebtn').style.display = $('#playallbtn').style.display = $('#shuffleallbtn').style.display = stats ? 'none' : '';
+  $('#browsebtn').style.display = $('#playallbtn').style.display = $('#shuffleallbtn').style.display = special ? 'none' : '';
+  $('#hotremove').style.display = view.id === 'hot' ? '' : 'none';
   $('#browsebtn').classList.toggle('on', browse.on);
   $('#plrename').style.display = $('#pldelete').style.display = info.playlist ? '' : 'none';
   renderSidebar();
-  if (stats) { $('#viewcount').textContent = ''; renderStats(); return; }
+  if (special) { $('#viewcount').textContent = ''; if (stats) renderStats(); else renderHome(); return; }
   listNow = computeList();
   const secs = listNow.reduce((a, t) => a + t.seconds, 0);
   $('#viewcount').textContent = `${listNow.length.toLocaleString()} songs · ${secs > 3600 * 24 ? (secs / 86400).toFixed(1) + ' days' : secs > 3600 ? (secs / 3600).toFixed(1) + ' hours' : Math.round(secs / 60) + ' minutes'}`;
@@ -910,7 +964,7 @@ $('#browser').addEventListener('click', e => {
 $('#browsebtn').onclick = () => { browse.on = !browse.on; browse.genre = browse.artist = browse.album = null; refresh(true); };
 $('#playallbtn').onclick = () => { if (listNow.length) startPlaylist(listNow, 0); };
 $('#shuffleallbtn').onclick = () => { if (listNow.length) startPlaylist(listNow, Math.floor(Math.random() * listNow.length), { shuffle: true }); };
-$('#search').addEventListener('input', e => { searchText = e.target.value.trim(); if (view.id === 'stats') setView('songs'); else refresh(false); });
+$('#search').addEventListener('input', e => { searchText = e.target.value.trim(); if (view.id === 'stats' || view.id === 'home') setView('songs'); else refresh(false); });
 $('#menubtn').onclick = () => $('#sidebar').classList.toggle('show');
 $('#content').addEventListener('click', e => { const sb = $('#sidebar'); if (sb.classList.contains('show')) { sb.classList.remove('show'); e.stopPropagation(); e.preventDefault(); } }, true);
 $('#sidebar').addEventListener('click', e => {
@@ -937,6 +991,28 @@ $('#pldelete').onclick = () => { const p = viewInfo().playlist; if (p) deletePla
 $('#chsel').onchange = e => setChart(+e.target.value);
 $('#chprev').onclick = () => setChart(chartIdx - 1);
 $('#chnext').onclick = () => setChart(chartIdx + 1);
+function renderHome() {
+  const hot = hotPl(), hn = hot ? hot.items.filter(i => byId[i]).length : 0, bands = chartBands(), oy = oldPlayYears(), ay = addedYears();
+  const chips = (arr, f) => '<div class="hchips">' + arr.map(f).join('') + '</div>';
+  $('#home').innerHTML =
+    `<div class="hbtns"><button class="hbig" data-act="shuffle">⇄ Shuffle all</button>${hn ? '<button class="hbig hot" data-act="shufflehot">🔥 Shuffle Hot</button>' : ''}</div>` +
+    `<div class="hrow" data-view="hot"><span style="color:inherit">🔥 Hot list</span><span>${hn}</span></div>` +
+    (bands.length ? '<div class="hsec">Charts</div>' + chips(bands, (b, i) => `<button class="hchip" data-chart="${i}">Top ${b.to}</button>`) : '') +
+    (oy.length ? '<div class="hsec">Old plays (last played in…)</div>' + chips(oy, ([y, n]) => `<button class="hchip" data-view="old:${y}">${y}<small>${n}</small></button>`) : '') +
+    (ay.length ? '<div class="hsec">Year added</div>' + chips(ay, ([y, n]) => `<button class="hchip" data-view="add:${y}">${y}<small>${n}</small></button>`) : '') +
+    '<div class="hsec">More</div><div class="hchips"><button class="hchip" data-view="songs">All songs</button><button class="hchip" data-view="stats">Stats</button><button class="hchip" data-act="drawer">Playlists</button></div>';
+}
+$('#home').addEventListener('click', e => {
+  const el = e.target.closest('[data-act],[data-view],[data-chart]'); if (!el) return;
+  if (el.dataset.chart != null) { setView('charts'); setChart(+el.dataset.chart); }
+  else if (el.dataset.view) setView(el.dataset.view);
+  else if (el.dataset.act === 'drawer') { plOpen = true; LS.set('plopen', true); renderSidebar(); $('#sidebar').classList.add('show'); }
+  else if (el.dataset.act === 'shuffle') { const l = tracks.filter(playable); if (l.length) startPlaylist(l, Math.floor(Math.random() * l.length), { shuffle: true }); else toast('No songs are ready to play yet'); }
+  else if (el.dataset.act === 'shufflehot') { const h = hotPl(), l = h ? h.items.map(i => byId[i]).filter(playable) : []; if (l.length) startPlaylist(l, Math.floor(Math.random() * l.length), { shuffle: true }); else toast('Nothing playable in the Hot list'); }
+});
+$('#homebtn').onclick = () => setView('home');
+$('#hotbtn').onclick = toggleHot;
+$('#hotremove').onclick = () => { if (!selection.size) { toast('Tap or select the songs to remove first'); return; } removeFromHot([...selection]); };
 function setView(id) { view = { id }; applyCols(); sortState = null; selection = new Set(); anchor = -1; browse.genre = browse.artist = browse.album = null; refresh(false); }
 
 /* drag songs onto a playlist in the sidebar */
@@ -960,6 +1036,7 @@ function showMenu(x, y) {
     ['Play Next', () => { manualQueue.unshift(...sel.map(t => t.id)); renderQueue(); toast('Added to Up Next'); }],
     ['Add to Queue', () => { manualQueue.push(...sel.map(t => t.id)); renderQueue(); toast('Added to queue'); }],
     null,
+    allHot(sel.map(t => t.id)) ? ['Remove from Hot list', () => removeFromHot(sel.map(t => t.id))] : ['🔥 Add to Hot list', () => addToHot(sel.map(t => t.id))],
     ['Add to Playlist…', () => pickPlaylist(sel.map(t => t.id))],
     p ? ['Remove from This Playlist', () => removeFromPlaylist(p, sel.map(t => t.id))] : undefined,
     null,
