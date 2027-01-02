@@ -70,7 +70,10 @@ input,select{font:inherit}
 #home .hrow{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-radius:12px;background:#f3f4f6;font-size:18px;font-weight:600;margin-bottom:6px}
 #home .hrow span{color:#8b919a;font-weight:400}
 #home .hsec{font-size:12px;font-weight:700;letter-spacing:.05em;color:#8b919a;margin:18px 2px 8px;text-transform:uppercase}
-#home .hchips{display:flex;flex-wrap:wrap;gap:8px}
+#home .hsec.fold{cursor:pointer;user-select:none;background:#f3f4f6;color:#3a3f47;font-size:15px;letter-spacing:0;text-transform:none;font-weight:600;padding:13px 14px;border-radius:12px;margin:8px 0;display:flex;align-items:center}
+#home .hsec.fold .caret{display:inline-block;width:18px;color:#8b919a}
+#home .hsec.fold small{margin-left:auto;color:#8b919a;font-weight:400;font-size:13px}
+#home .hchips{margin-bottom:6px;display:flex;flex-wrap:wrap;gap:8px}
 #home .hchip{font:inherit;font-size:16px;padding:10px 14px;border:1px solid #d5d9df;border-radius:18px;background:#fff;color:#1b1d21}
 #home .hchip small{color:#8b919a;margin-left:6px;font-size:12px}
 .plselbar{display:flex;gap:6px;padding:4px 10px 6px 14px}
@@ -993,17 +996,19 @@ $('#chprev').onclick = () => setChart(chartIdx - 1);
 $('#chnext').onclick = () => setChart(chartIdx + 1);
 function renderHome() {
   const hot = hotPl(), hn = hot ? hot.items.filter(i => byId[i]).length : 0, bands = chartBands(), oy = oldPlayYears(), ay = addedYears();
-  const chips = (arr, f) => '<div class="hchips">' + arr.map(f).join('') + '</div>';
+  const open = LS.get('homeopen', {});
+  const sec = (key, title, arr, f) => `<div class="hsec fold" data-sec="${key}"><span class="caret">${open[key] ? '▾' : '▸'}</span>${title}<small>${arr.length}</small></div>` + (open[key] ? '<div class="hchips">' + arr.map(f).join('') + '</div>' : '');
   $('#home').innerHTML =
     `<div class="hbtns"><button class="hbig" data-act="shuffle">⇄ Shuffle all</button>${hn ? '<button class="hbig hot" data-act="shufflehot">🔥 Shuffle Hot</button>' : ''}</div>` +
     `<div class="hrow" data-view="hot"><span style="color:inherit">🔥 Hot list</span><span>${hn}</span></div>` +
-    (bands.length ? '<div class="hsec">Charts</div>' + chips(bands, (b, i) => `<button class="hchip" data-chart="${i}">Top ${b.to}</button>`) : '') +
-    (oy.length ? '<div class="hsec">Old plays (last played in…)</div>' + chips(oy, ([y, n]) => `<button class="hchip" data-view="old:${y}">${y}<small>${n}</small></button>`) : '') +
-    (ay.length ? '<div class="hsec">Year added</div>' + chips(ay, ([y, n]) => `<button class="hchip" data-view="add:${y}">${y}<small>${n}</small></button>`) : '') +
+    (bands.length ? sec('charts', 'Charts', bands, (b, i) => `<button class="hchip" data-chart="${i}">Top ${b.to}</button>`) : '') +
+    (oy.length ? sec('old', 'Old plays', oy, ([y, n]) => `<button class="hchip" data-view="old:${y}">${y}<small>${n}</small></button>`) : '') +
+    (ay.length ? sec('added', 'Year added', ay, ([y, n]) => `<button class="hchip" data-view="add:${y}">${y}<small>${n}</small></button>`) : '') +
     '<div class="hsec">More</div><div class="hchips"><button class="hchip" data-view="songs">All songs</button><button class="hchip" data-view="stats">Stats</button><button class="hchip" data-act="drawer">Playlists</button></div>';
 }
 $('#home').addEventListener('click', e => {
-  const el = e.target.closest('[data-act],[data-view],[data-chart]'); if (!el) return;
+  const el = e.target.closest('[data-act],[data-view],[data-chart],[data-sec]'); if (!el) return;
+  if (el.dataset.sec) { const o = LS.get('homeopen', {}); o[el.dataset.sec] = !o[el.dataset.sec]; LS.set('homeopen', o); renderHome(); return; }
   if (el.dataset.chart != null) { setView('charts'); setChart(+el.dataset.chart); }
   else if (el.dataset.view) setView(el.dataset.view);
   else if (el.dataset.act === 'drawer') { plOpen = true; LS.set('plopen', true); renderSidebar(); $('#sidebar').classList.add('show'); }
@@ -1282,7 +1287,7 @@ function openSettings() {
 
 /* ============ start up ============ */
 /* Self-update: the phone keeps an old copy of this page. On start, look at the newest copy on the server and reload once if it is newer. */
-const BUILD = '2027-01-02a';
+const BUILD = '2027-01-02b';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
